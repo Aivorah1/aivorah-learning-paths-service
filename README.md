@@ -121,7 +121,12 @@ Runs on `PORT` (default `3014`).
   against the PDF text and published when ≥90% of questions match, everything
   else is saved as `needs_review`), run in the cloud by the manual workflow
   `.github/workflows/chapter-exercises-build.yml` (pilot: Class 10 Science
-  `jesc1` as drafts; then `--set-status published --books jesc1`).
+  `jesc1` as drafts; then `--set-status published --books jesc1`). Without a
+  Gemini key, `--text` copies English-script chapters from the PDF's text layer
+  with Groq (`GROQ_API_KEY`, model `openai/gpt-oss-120b`; only the exercise pages
+  are sent); a chapter is published only when its numbering also runs 1, 2, 3...
+  in every section. Image-only PDFs and Hindi/Urdu books are skipped for the
+  Gemini PDF mode.
 - `GET /health`
 
 ## Branching

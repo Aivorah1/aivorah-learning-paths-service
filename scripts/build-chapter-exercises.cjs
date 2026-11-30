@@ -6,10 +6,12 @@
 //
 // Usage:
 //   node scripts/build-chapter-exercises.cjs [--env-file ../wt-pts-lp/.env] [--grades 10] [--subjects Science] [--books jesc1]
-//        [--limit 3] [--write] [--draft] [--redo]
+//        [--limit 3] [--write] [--draft] [--redo] [--text]
 //   node scripts/build-chapter-exercises.cjs --set-status published --books jesc1   (after reviewing a draft pilot)
 // --draft saves every chapter as 'draft' (students do not see it). --redo rebuilds chapters already in the table.
 // Needs GEMINI_API_KEY (or ~/.config/aivorah/gemini_keys.txt, one key per line) and pdftotext (poppler-utils).
+// --text: no Gemini; sends only the exercise pages of the PDF's text layer to Groq (GROQ_API_KEY; models in
+// TEXT_MODELS). English-script books only; others are skipped and left for the PDF mode.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -25,9 +27,11 @@ if (ENV_FILE) {
   process.env.SUPABASE_URL ||= e.SUPABASE_URL;
   process.env.SUPABASE_SERVICE_KEY ||= e.SUPABASE_SERVICE_KEY || e.SUPABASE_SERVICE_ROLE_KEY;
   process.env.GEMINI_API_KEY ||= e.GEMINI_API_KEY || '';
+  process.env.GROQ_API_KEY ||= e.GROQ_API_KEY || '';
 }
 require('dotenv').config();
-const { normalizeExercises, verifyAgainstBook, decideStatus } = require('../services/chapterExercises/shape');
+const { normalizeExercises, verifyAgainstBook, decideStatus, isLatinBook } = require('../services/chapterExercises/shape');
+const { regionText, buildTextPrompt, lastQuestionNumber, buildContinuePrompt, mergeSections } = require('../services/chapterExercises/textRegion');
 const { chapterList, buildExtractPrompt, toRow } = require('../services/chapterExercises/extract');
 
 const ROOT = path.join(__dirname, '..');
@@ -36,6 +40,7 @@ const OUT = path.join(ROOT, 'out', 'chapter-exercises');
 const WRITE = process.argv.includes('--write');
 const DRAFT = process.argv.includes('--draft');
 const REDO = process.argv.includes('--redo');
+const TEXT = process.argv.includes('--text');
 const LIMIT = Number(arg('--limit') || 0);
 const SET_STATUS = arg('--set-status');
 const FILTER = {
@@ -109,6 +114,70 @@ async function extract(pdfB64, text) {
   throw last;
 }
 
+// Text mode calls Groq directly: low reasoning effort and an explicit answer budget, because free-tier keys allow
+// ~8k tokens a minute for prompt + answer together. Models are tried in order; a rate limit waits for the reset.
+// Only the large model by default: smaller ones left questions out. A rate limit waits for the reset instead.
+const TEXT_MODELS = (process.env.TEXT_MODELS || 'openai/gpt-oss-120b').split(',').map((m) => m.trim()).filter(Boolean);
+const textRested = {};
+async function groqText(prompt) {
+  if (!process.env.GROQ_API_KEY) throw new Error('no GROQ_API_KEY for --text mode');
+  let lastErr = '';
+  for (let round = 0; round < 8; round += 1) {
+    for (const model of TEXT_MODELS) {
+      if ((textRested[model] || 0) > Date.now()) continue;
+      const body = { model, messages: [{ role: 'user', content: prompt }], temperature: 0, response_format: { type: 'json_object' }, max_completion_tokens: 3800 };
+      if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(180000),
+      }).catch((e) => ({ ok: false, status: 0, headers: new Map(), json: async () => ({ error: { message: e.message } }) }));
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) return { model, text: j.choices?.[0]?.message?.content || '', finish: j.choices?.[0]?.finish_reason };
+      const msg = j.error?.message || '';
+      lastErr = `${model} ${r.status} ${msg.slice(0, 120)}`;
+      if (r.status === 429) {
+        const daily = /per day|TPD|RPD/i.test(msg);
+        // Every text model has hit its daily limit: stop the run (a re-run continues where it stopped).
+        if (daily && TEXT_MODELS.every((m) => m === model || (textRested[m] || 0) > Date.now() + 1800e3)) throw new Error(`Groq daily limit reached (${model})`);
+        const secs = Number((msg.match(/try again in (?:(\d+)m)?([\d.]+)s/) || []).slice(1).reduce((a, x, i) => a + (Number(x) || 0) * (i === 0 ? 60 : 1), 0)) || 20;
+        textRested[model] = Date.now() + (daily ? 3600e3 : (secs + 1) * 1000);
+      } else if (r.status === 413 || r.status === 400) textRested[model] = Date.now() + 3600e3; // prompt too big for this model
+      else await sleep(3000);
+    }
+    const wait = Math.min(...TEXT_MODELS.map((m) => textRested[m] || 0)) - Date.now();
+    await sleep(Math.min(Math.max(wait, 2000), 120000));
+  }
+  throw new Error(`Groq unavailable (${lastErr})`);
+}
+
+// Text mode: the exercise pages' text to Groq. If the copy stops before the last printed question number, ask for
+// the rest (up to 3 more calls). A malformed reply is asked for again.
+async function extractFromText(u, bookText, pages) {
+  const region = regionText(bookText);
+  const base = buildTextPrompt(u, pages, region);
+  const expected = lastQuestionNumber(region.text);
+  const ask = async (prompt) => {
+    let last;
+    for (let i = 0; i < 3; i += 1) {
+      const r = await groqText(prompt);
+      try { return { ...r, parsed: parseJsonLoose(r.text) }; } catch (e) { last = e; }
+    }
+    throw last;
+  };
+  const first = await ask(base);
+  let copied = normalizeExercises(first.parsed);
+  const models = new Set([first.model]);
+  const maxNo = (c) => Math.max(0, ...c.sections.flatMap((s) => s.questions.map((q) => Number(q.number) || 0)));
+  for (let i = 0; i < 3 && copied.sections.length && maxNo(copied) < expected; i += 1) {
+    const more = await ask(buildContinuePrompt(base, copied));
+    models.add(more.model);
+    const extra = normalizeExercises(more.parsed);
+    if (!extra.questionCount) break;
+    copied = normalizeExercises({ sections: mergeSections(copied.sections, extra.sections) });
+  }
+  return { model: `groq:${[...models].join('+')}`, key: 0, parsed: { sections: copied.sections }, region };
+}
+
 async function save(row) {
   const supabase = require('../services/supabase');
   const { error } = await supabase.from('chapter_exercises').upsert(row, { onConflict: 'pdf_file' });
@@ -128,12 +197,17 @@ async function setStatus(status) {
 async function build() {
   let units = chapterList(ROOT, FILTER);
   if (WRITE && !REDO) {
-    const { data, error } = await require('../services/supabase').from('chapter_exercises').select('pdf_file').in('pdf_file', units.map((u) => u.pdf));
-    if (error) throw new Error(`saved-chapters lookup failed: ${error.message}`);
-    const saved = new Set((data || []).map((r) => r.pdf_file));
+    // In batches: ~1,500 file names in one filter make the request URL too long.
+    const saved = new Set();
+    const pdfs = units.map((u) => u.pdf);
+    for (let i = 0; i < pdfs.length; i += 150) {
+      const { data, error } = await require('../services/supabase').from('chapter_exercises').select('pdf_file').in('pdf_file', pdfs.slice(i, i + 150));
+      if (error) throw new Error(`saved-chapters lookup failed: ${error.message}`);
+      for (const r of data || []) saved.add(r.pdf_file);
+    }
     units = units.filter((u) => !saved.has(u.pdf));
   }
-  console.log(`chapters: ${units.length}; keys: ${loadKeys().length}; write: ${WRITE}; draft: ${DRAFT}`);
+  console.log(`chapters: ${units.length}; mode: ${TEXT ? 'text (Groq)' : `pdf (Gemini keys: ${loadKeys().length})`}; write: ${WRITE}; draft: ${DRAFT}`);
   const totals = { built: 0, published: 0, needs_review: 0, draft: 0, none: 0, failed: 0 };
   let n = 0;
   for (const u of units) {
@@ -153,11 +227,22 @@ async function build() {
     if (!p) { console.log(`${tag} ${u.pdf}: PDF missing`); totals.failed += 1; continue; }
     const bookText = spawnSync('pdftotext', ['-enc', 'UTF-8', p, '-'], { encoding: 'utf8', maxBuffer: 1 << 27 }).stdout || '';
     const pages = Math.max(1, bookText.split('\f').length - 1);
+    if (TEXT && !isLatinBook(bookText)) {
+      const why = bookText.replace(/\s+/g, '').length < 500 ? 'no text layer (image-only PDF)' : 'text layer not English script';
+      console.log(`${tag}: skipped (${why}; needs PDF mode)`);
+      totals.skipped = (totals.skipped || 0) + 1;
+      continue;
+    }
     try {
-      const b64 = fs.readFileSync(p).toString('base64');
-      if (b64.length > 19e6) { console.log(`${tag}: skipped (PDF too large for one call)`); totals.failed += 1; continue; }
       const t0 = Date.now();
-      const { model, key, parsed } = await extract(b64, buildExtractPrompt(u, pages));
+      let got;
+      if (TEXT) got = await extractFromText(u, bookText, pages);
+      else {
+        const b64 = fs.readFileSync(p).toString('base64');
+        if (b64.length > 19e6) { console.log(`${tag}: skipped (PDF too large for one call)`); totals.failed += 1; continue; }
+        got = await extract(b64, buildExtractPrompt(u, pages));
+      }
+      const { model, key, parsed } = got;
       const normalized = normalizeExercises(parsed);
       const verification = verifyAgainstBook(normalized.sections, bookText);
       const status = decideStatus(verification, { draft: DRAFT });
@@ -175,6 +260,7 @@ async function build() {
     } catch (e) {
       totals.failed += 1;
       console.log(`${tag} ${u.pdf}: FAILED ${String(e.message).slice(0, 160)}`);
+      if (/daily limit reached/.test(e.message)) { console.log('Stopping: Groq daily limit reached. Run again later to continue.'); break; }
       if (/unavailable/.test(e.message)) await sleep(60000);
     }
   }

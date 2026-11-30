@@ -48,6 +48,19 @@ function cleanQuestion(q, i) {
   return out;
 }
 
+const plainNo = (q) => (/^\d+$/.test(q?.number || '') ? Number(q.number) : null);
+
+// A list split at a page break comes back as two sections (often headed by the page's running header, e.g.
+// "Exploration|Grade 9"). When a section's numbering simply continues the previous one, it is the same list.
+function joinContinued(out, s) {
+  const prev = out[out.length - 1];
+  const last = prev ? plainNo(prev.questions[prev.questions.length - 1]) : null;
+  const first = plainNo(s.questions[0]);
+  if (prev && last !== null && first === last + 1) prev.questions.push(...s.questions);
+  else out.push(s);
+  return out;
+}
+
 // Model output -> the stored shape. Drops empty sections and questions; never invents content.
 function normalizeExercises(parsed) {
   const raw = Array.isArray(parsed?.sections) ? parsed.sections : [];
@@ -60,7 +73,7 @@ function normalizeExercises(parsed) {
     const page = pageOf(s?.page) || questions.find((q) => q.page)?.page;
     if (page) out.page = page;
     return out;
-  }).filter(Boolean);
+  }).filter(Boolean).reduce(joinContinued, []);
   const pages = sections.flatMap((s) => [s.page, ...s.questions.map((q) => q.page)]).filter(Boolean);
   return {
     sections,
@@ -96,14 +109,27 @@ function verifyAgainstBook(sections, bookText) {
   const hay = { words: new Set(bw), pairs: new Set(pairs(bw)) };
   const unmatched = [];
   sections.forEach((s, si) => s.questions.forEach((q) => { if (!copiedFromBook(q, hay)) unmatched.push(questionKey(si, q.number)); }));
-  return { script: 'latin', matched: total - unmatched.length, total, unmatched };
+  return { script: 'latin', matched: total - unmatched.length, total, unmatched, numberingGaps: numberingGaps(sections) };
+}
+
+// Sections whose plain numbers (1, 2, 3 ...) do not start at 1 or skip a number: the copy probably left questions out.
+// Unnumbered items and labels like "Q3" or "A" are ignored.
+function numberingGaps(sections) {
+  const gaps = [];
+  sections.forEach((s, si) => {
+    const nums = s.questions.map((q) => q.number).filter((n) => /^\d+$/.test(n)).map(Number);
+    if (!nums.length) return;
+    const ok = nums[0] === 1 && nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
+    if (!ok) gaps.push(si);
+  });
+  return gaps;
 }
 
 // 'published' only when the copy was checked against the book text and (nearly) all of it was found there.
 function decideStatus(verification, { draft = false } = {}) {
   if (draft) return 'draft';
-  const { script, matched, total } = verification || {};
-  if (script === 'latin' && total > 0 && matched / total >= PUBLISH_MATCH) return 'published';
+  const { script, matched, total, numberingGaps: gaps = [] } = verification || {};
+  if (script === 'latin' && total > 0 && matched / total >= PUBLISH_MATCH && !gaps.length) return 'published';
   return 'needs_review';
 }
 
@@ -125,5 +151,5 @@ function findQuestion(sections, key) {
 
 module.exports = {
   QUESTION_TYPES, COPY_MATCH, PUBLISH_MATCH,
-  normalizeExercises, verifyAgainstBook, decideStatus, questionKey, findQuestion, isLatinBook,
+  normalizeExercises, verifyAgainstBook, decideStatus, numberingGaps, questionKey, findQuestion, isLatinBook,
 };
