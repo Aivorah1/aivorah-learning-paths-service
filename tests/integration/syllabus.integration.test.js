@@ -58,6 +58,11 @@ jest.mock('../../services/curriculum/bookSections', () => ({
   sectionByTitle: (...args) => mockSectionByTitle(...args),
 }));
 
+const mockPublishedAmong = jest.fn();
+jest.mock('../../services/chapterExercises/store', () => ({
+  publishedAmong: (...args) => mockPublishedAmong(...args),
+}));
+
 const express = require('express');
 const request = require('supertest');
 const supabase = require('../../services/supabase');
@@ -75,6 +80,7 @@ beforeEach(() => {
   mockUnitContentForTopic.mockResolvedValue(null);
   mockSectionsByPdf.mockResolvedValue(new Map());
   mockSectionByTitle.mockResolvedValue(null);
+  mockPublishedAmong.mockResolvedValue(new Set()); // no chapter exercises by default
 });
 
 describe('GET /teacher/syllabus/current', () => {
@@ -98,6 +104,34 @@ describe('GET /teacher/syllabus/current', () => {
     expect(u.title).toBe('अहमदनगर का किला');
     expect(u.topics).toEqual([{ name: 'अहमदनगर का किला', kind: 'section', page: 1 }, { name: 'अतीत का भार', kind: 'section', page: 2 }]);
     expect(u.pending).toBe(false);
+  });
+
+  test('a chapter with published end-of-chapter exercises is flagged; others are left as they were', async () => {
+    supabase._chain.order.mockResolvedValueOnce({ data: [], error: null });
+    mockChaptersFor.mockReturnValue([
+      { chapter: 1, title: 'Chemical Reactions and Equations', pdfFile: 'JESC101.pdf', subtopics: [] },
+      { chapter: 2, title: 'Acids, Bases and Salts', pdfFile: 'jesc102.pdf', subtopics: [] },
+    ]);
+    mockPublishedAmong.mockResolvedValue(new Set(['jesc101.pdf']));
+
+    const res = await request(app).get('/teacher/syllabus/current').query({ grade: 'Grade 10', subject: 'Science' });
+
+    expect(mockPublishedAmong).toHaveBeenCalledWith(['JESC101.pdf', 'jesc102.pdf']);
+    expect(res.body.units[0].hasExercises).toBe(true);
+    expect(res.body.units[1]).not.toHaveProperty('hasExercises');
+  });
+
+  test('when the exercises lookup fails, the chapter list still loads', async () => {
+    supabase._chain.order.mockResolvedValueOnce({ data: [], error: null });
+    mockChaptersFor.mockReturnValue([{ chapter: 1, title: 'Light', pdfFile: 'jesc109.pdf', subtopics: [] }]);
+    mockPublishedAmong.mockRejectedValue(new Error('relation "chapter_exercises" does not exist'));
+    jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+
+    const res = await request(app).get('/teacher/syllabus/current').query({ grade: 'Grade 10', subject: 'Science' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.units[0]).toEqual(expect.objectContaining({ unitNo: 1, title: 'Light' }));
+    expect(res.body.units[0]).not.toHaveProperty('hasExercises');
   });
 
   test('chapters with no topics still appear (not silently dropped)', async () => {
