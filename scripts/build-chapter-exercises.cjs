@@ -137,6 +137,8 @@ async function groqText(prompt) {
       lastErr = `${model} ${r.status} ${msg.slice(0, 120)}`;
       if (r.status === 429) {
         const daily = /per day|TPD|RPD/i.test(msg);
+        // Every text model has hit its daily limit: stop the run (a re-run continues where it stopped).
+        if (daily && TEXT_MODELS.every((m) => m === model || (textRested[m] || 0) > Date.now() + 1800e3)) throw new Error(`Groq daily limit reached (${model})`);
         const secs = Number((msg.match(/try again in (?:(\d+)m)?([\d.]+)s/) || []).slice(1).reduce((a, x, i) => a + (Number(x) || 0) * (i === 0 ? 60 : 1), 0)) || 20;
         textRested[model] = Date.now() + (daily ? 3600e3 : (secs + 1) * 1000);
       } else if (r.status === 413 || r.status === 400) textRested[model] = Date.now() + 3600e3; // prompt too big for this model
@@ -253,6 +255,7 @@ async function build() {
     } catch (e) {
       totals.failed += 1;
       console.log(`${tag} ${u.pdf}: FAILED ${String(e.message).slice(0, 160)}`);
+      if (/daily limit reached/.test(e.message)) { console.log('Stopping: Groq daily limit reached. Run again later to continue.'); break; }
       if (/unavailable/.test(e.message)) await sleep(60000);
     }
   }
