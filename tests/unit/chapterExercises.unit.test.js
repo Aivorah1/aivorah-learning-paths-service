@@ -60,7 +60,7 @@ describe('verifyAgainstBook and decideStatus', () => {
       sections: [{ heading: 'EXERCISES', questions: [...MODEL.sections[0].questions.slice(0, 3), { number: '9', text: 'Describe photosynthesis in green plants using sunlight energy.', type: 'long' }] }],
     });
     const v = verifyAgainstBook(sections, BOOK);
-    expect(v).toEqual({ script: 'latin', matched: 3, total: 4, unmatched: ['0:9'] });
+    expect(v).toEqual({ script: 'latin', matched: 3, total: 4, unmatched: ['0:9'], numberingGaps: [0] });
     expect(decideStatus(v)).toBe('needs_review');
   });
 
@@ -128,5 +128,28 @@ describe('checkAnswer', () => {
     expect(call.mock.calls[0][1]).toEqual({ json: true, temperature: 0.2 });
     await expect(checkAnswer({ chapter, question: q, answer: 'x' }, { call: async () => '{"verdict":"great"}' })).rejects.toThrow('incomplete');
     await expect(checkAnswer({ chapter, question: q, answer: 'x' }, { call: async () => 'no json' })).rejects.toThrow('no JSON');
+  });
+});
+
+describe('numbering checks', () => {
+  const { numberingGaps } = require('../../services/chapterExercises/shape');
+  const sec = (heading, nums) => ({ heading, questions: nums.map((n) => ({ number: String(n), text: `Question ${n} text`, type: 'short' })) });
+
+  test('a list split at a page break (numbering continues) is joined back into one section', () => {
+    const out = normalizeExercises({ sections: [sec('Revise, Reflect, Refine', [1, 2, 3]), sec('Exploration|Grade 9', [4, 5]), sec('The Journey Beyond', [1, 2])] });
+    expect(out.sections.map((s) => [s.heading, s.questions.map((q) => q.number).join(',')])).toEqual([
+      ['Revise, Reflect, Refine', '1,2,3,4,5'], ['The Journey Beyond', '1,2'],
+    ]);
+    expect(numberingGaps(out.sections)).toEqual([]);
+  });
+
+  test('a section that does not start at 1 or skips a number is reported, and such a chapter is not published', () => {
+    const out = normalizeExercises({ sections: [sec('Exercises', [3, 4, 5]), sec('More', [1, 2, 4])] });
+    expect(numberingGaps(out.sections)).toEqual([0, 1]);
+    expect(decideStatus({ script: 'latin', matched: 6, total: 6, numberingGaps: [0, 1] })).toBe('needs_review');
+  });
+
+  test('unnumbered or labelled items are not counted', () => {
+    expect(numberingGaps([{ heading: 'Group Activity', questions: [{ number: 'A', text: 'x', type: 'activity' }] }])).toEqual([]);
   });
 });

@@ -17,9 +17,6 @@ function chapterList(root, { grades = null, subjects = null, books = null } = {}
     const code = j.code || f.split('-').slice(-2)[0];
     if (!j.subject || catalog[code]?.hidden) continue;
     const grade = gradeNo(j.grade);
-    if (grades && !grades.includes(grade)) continue;
-    if (subjects && !subjects.includes(String(j.subject).toLowerCase())) continue;
-    if (books && !books.includes(String(code).toLowerCase())) continue;
     for (const c of j.chapters || []) {
       const pdf = String(c.pdfFile || '').toLowerCase();
       if (!pdf || seen.has(pdf)) continue;
@@ -30,7 +27,11 @@ function chapterList(root, { grades = null, subjects = null, books = null } = {}
       });
     }
   }
-  return out;
+  // Filters apply after de-duplication, so a book listed under two subjects keeps the subject of its first file
+  // (e.g. jemh1, the Class 10 Maths book, also listed under Science, stays Mathematics).
+  return out.filter((u) => (!grades || grades.includes(u.grade))
+    && (!subjects || subjects.includes(String(u.subject).toLowerCase()))
+    && (!books || books.includes(String(u.code).toLowerCase())));
 }
 
 const language = (subject) => (/hindi/i.test(subject) ? 'Hindi (Devanagari script)' : /urdu/i.test(subject) ? 'Urdu (Urdu script)'
@@ -46,7 +47,9 @@ Do NOT copy: question boxes printed in the middle of the chapter between section
 Rules:
 - Word for word, in ${language(u.subject)}, with the book's own headings, question numbers ("1", "2", "Q3"), sub-part labels ("(a)", "(i)") and option labels. Never reword, shorten, translate, merge, fix or add questions.
 - Maths and science notation as plain Unicode text (x², √3, ½, π, ≤, →, H₂O), a fraction as a/b.
-- Choice questions: "options" holds the printed choices. Sub-questions (a), (b), ... that each need their own answer go in "parts".
+- Choice questions: "options" holds the answer choices to pick from. If a choice question first lists statements (e.g. (a)-(d)) and then answer choices (e.g. (i)-(iv)), the statements go in "parts" and the answer choices in "options".
+- Sub-questions (a), (b), ... that each need their own answer go in "parts".
+- A box printed under its own heading (e.g. "Group Activity", "Project") is its own section. "number" is the printed question number only; use "" when none is printed.
 - A printed table that is part of the question (e.g. match the columns, fill in the table) goes in "table" as headers and rows.
 - If a question needs a picture or figure from the book, keep its text and set "hasFigure": true.
 - "type": "mcq" (choose from options), "true_false", "fill_blank", "match", "short" (a line or two), "long" (a paragraph or working), or "activity" (something to do, draw, find out or discuss, not to answer in writing).
