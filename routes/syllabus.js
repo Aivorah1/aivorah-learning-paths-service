@@ -173,6 +173,16 @@ router.get('/current', async (req, res) => {
     console.error('[syllabus/current] book sections unavailable:', e.message);
   }
 
+  // Chapters whose end-of-chapter textbook exercises are built and published (chapter_exercises, aivorah-db 0035).
+  // The flag is only added when true, so the screen shows the exercises button only where there is something to open.
+  try {
+    const { publishedAmong } = require('../services/chapterExercises/store');
+    const ready = await publishedAmong(units.map((u) => u.pdfFile).filter(Boolean));
+    if (ready.size) units = units.map((u) => (u.pdfFile && ready.has(String(u.pdfFile).toLowerCase()) ? { ...u, hasExercises: true } : u));
+  } catch (e) {
+    console.error('[syllabus/current] chapter exercises unavailable:', e.message);
+  }
+
   res.json({ units });
 });
 

@@ -1,0 +1,76 @@
+name: Build NCERT end-of-chapter exercises
+
+# Manual only. Copies the questions printed at the end of each NCERT chapter into
+# chapter_exercises (aivorah-db 0035) with scripts/build-chapter-exercises.cjs.
+# Chapters already in the table are skipped, so a re-run continues where the last stopped.
+#   pilot = the books in `pilot_books`, saved as 'draft' (students do not see them until set to published)
+#   full  = every chapter of the grades below; English-script chapters whose copy matches the book text are
+#           published, the rest are saved as 'needs_review'
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'pilot or full'
+        type: choice
+        options: [pilot, full]
+        default: pilot
+      pilot_books:
+        description: 'Book codes for pilot mode (comma list)'
+        default: 'jesc1'
+      group_a:
+        description: 'Grades for key 1 (full mode)'
+        default: '12,7,5,1'
+      group_b:
+        description: 'Grades for key 2 (full mode)'
+        default: '11,9,6,4'
+      group_c:
+        description: 'Grades for key 3 (full mode)'
+        default: '10,8,3,2'
+
+concurrency:
+  group: chapter-exercises-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - worker: a
+            key: GEMINI_KEY_1
+          - worker: b
+            key: GEMINI_KEY_2
+          - worker: c
+            key: GEMINI_KEY_3
+    env:
+      SUPABASE_URL: ${{ secrets.CONTENT_SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.CONTENT_SUPABASE_SERVICE_KEY }}
+      GEMINI_API_KEY: ${{ secrets[matrix.key] }}
+      NCERT_CHAPTER_CACHE: ${{ github.workspace }}/.ncert-cache
+      GRADES: ${{ matrix.worker == 'a' && inputs.group_a || matrix.worker == 'b' && inputs.group_b || inputs.group_c }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - run: mkdir -p "$NCERT_CHAPTER_CACHE"
+      - name: Pilot (draft, one worker)
+        if: inputs.mode == 'pilot' && matrix.worker == 'a'
+        run: node scripts/build-chapter-exercises.cjs --books "${{ inputs.pilot_books }}" --draft --write
+      - name: Full build
+        if: inputs.mode == 'full'
+        run: node scripts/build-chapter-exercises.cjs --grades "$GRADES" --write
+      - name: Keep the copied exercises for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chapter-exercises-${{ inputs.mode }}-${{ matrix.worker }}
+          path: out/chapter-exercises/
+          if-no-files-found: ignore
+          retention-days: 30

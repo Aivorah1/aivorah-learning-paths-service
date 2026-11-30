@@ -1,0 +1,184 @@
+// Copies the questions printed at the end of every NCERT chapter (Grades 1-12) into chapter_exercises (aivorah-db 0035),
+// keeping the book's headings, numbering, options and sub-parts. One Gemini call per chapter reads the chapter PDF itself
+// (page images, so Hindi/Urdu books work too). For English-script books every question is checked against the PDF's
+// text: a chapter is published only when (nearly) all of it is found there; otherwise it is saved as 'needs_review'.
+// Output: out/chapter-exercises/<pdf>.json (resumable) and, with --write, the chapter_exercises table.
+//
+// Usage:
+//   node scripts/build-chapter-exercises.cjs [--env-file ../wt-pts-lp/.env] [--grades 10] [--subjects Science] [--books jesc1]
+//        [--limit 3] [--write] [--draft] [--redo]
+//   node scripts/build-chapter-exercises.cjs --set-status published --books jesc1   (after reviewing a draft pilot)
+// --draft saves every chapter as 'draft' (students do not see it). --redo rebuilds chapters already in the table.
+// Needs GEMINI_API_KEY (or ~/.config/aivorah/gemini_keys.txt, one key per line) and pdftotext (poppler-utils).
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const dotenv = require('dotenv');
+const { parseJsonLoose } = require('./lib/jsonRepair.cjs');
+
+const arg = (n) => { const i = process.argv.indexOf(n); return i > -1 ? process.argv[i + 1] : null; };
+const list = (n, fn = (x) => x) => (arg(n) ? arg(n).split(',').map((x) => fn(x.trim())).filter((x) => x !== '' && x !== 0) : null);
+const ENV_FILE = arg('--env-file');
+if (ENV_FILE) {
+  const e = dotenv.parse(fs.readFileSync(path.resolve(ENV_FILE)));
+  process.env.SUPABASE_URL ||= e.SUPABASE_URL;
+  process.env.SUPABASE_SERVICE_KEY ||= e.SUPABASE_SERVICE_KEY || e.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.GEMINI_API_KEY ||= e.GEMINI_API_KEY || '';
+}
+require('dotenv').config();
+const { normalizeExercises, verifyAgainstBook, decideStatus } = require('../services/chapterExercises/shape');
+const { chapterList, buildExtractPrompt, toRow } = require('../services/chapterExercises/extract');
+
+const ROOT = path.join(__dirname, '..');
+const CACHE = process.env.NCERT_CHAPTER_CACHE || os.tmpdir();
+const OUT = path.join(ROOT, 'out', 'chapter-exercises');
+const WRITE = process.argv.includes('--write');
+const DRAFT = process.argv.includes('--draft');
+const REDO = process.argv.includes('--redo');
+const LIMIT = Number(arg('--limit') || 0);
+const SET_STATUS = arg('--set-status');
+const FILTER = {
+  grades: list('--grades', Number),
+  subjects: list('--subjects', (s) => s.toLowerCase()),
+  books: list('--books', (s) => s.toLowerCase()),
+};
+const BOOKS_URL = 'https://aivorah-auth-service-g27s.onrender.com/data/ncert_books/';
+const NCERT_URL = 'https://ncert.nic.in/textbook/pdf/';
+const MODELS = ['gemini-3-flash-preview', 'gemini-flash-lite-latest'];
+fs.mkdirSync(OUT, { recursive: true });
+
+const keyFile = path.join(os.homedir(), '.config', 'aivorah', 'gemini_keys.txt');
+const loadKeys = () => [...new Set([process.env.GEMINI_API_KEY, ...(fs.existsSync(keyFile) ? fs.readFileSync(keyFile, 'utf8').split(/\r?\n/) : [])]
+  .map((k) => (k || '').trim()).filter(Boolean))];
+const restedUntil = {};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function pdfFor(u) {
+  const p = path.join(CACHE, u.pdf);
+  if (fs.existsSync(p) && fs.statSync(p).size > 1000) return p;
+  const urls = [u.bookPath && BOOKS_URL + u.bookPath, NCERT_URL + u.pdf].filter(Boolean);
+  for (let i = 0; i < 3; i += 1) {
+    for (const url of urls) {
+      try {
+        const r = await fetch(url, { signal: AbortSignal.timeout(180000) });
+        if (r.ok) { fs.writeFileSync(p, Buffer.from(await r.arrayBuffer())); if (fs.statSync(p).size > 1000) return p; }
+      } catch { /* next source / retry */ }
+    }
+    await sleep(3000 * (i + 1));
+  }
+  return null;
+}
+
+async function gemini(pdfB64, text) {
+  let lastErr = '';
+  for (let round = 0; round < 6; round += 1) {
+    const keys = loadKeys();
+    if (!keys.length) throw new Error('no Gemini key: set GEMINI_API_KEY or ~/.config/aivorah/gemini_keys.txt');
+    for (const model of MODELS) {
+      for (let k = 0; k < keys.length; k += 1) {
+        const slot = `${keys[k].slice(-6)}|${model}`;
+        if ((restedUntil[slot] || 0) > Date.now()) continue;
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'x-goog-api-key': keys[k], 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ inline_data: { mime_type: 'application/pdf', data: pdfB64 } }, { text }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 40000 } }),
+          signal: AbortSignal.timeout(420000),
+        }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: { message: e.message } }) }));
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) return { model, key: k, text: j.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '' };
+        const msg = j.error?.message || '';
+        lastErr = `key${k} ${model} ${r.status} ${msg.slice(0, 90)}`;
+        if (r.status === 429) restedUntil[slot] = Date.now() + (/per.?day|daily|PerDay/i.test(msg) ? 6 * 3600e3 : 65e3);
+        else if (r.status >= 500 || r.status === 0) await sleep(5000);
+        else if (r.status === 400) throw new Error(lastErr);
+      }
+    }
+    await sleep(20000);
+  }
+  throw new Error(`Gemini unavailable (${lastErr})`);
+}
+
+// A cut-off or malformed JSON reply is asked for again (up to 3 tries).
+async function extract(pdfB64, text) {
+  let last;
+  for (let i = 0; i < 3; i += 1) {
+    const r = await gemini(pdfB64, text);
+    try { return { ...r, parsed: parseJsonLoose(r.text) }; } catch (e) { last = e; }
+  }
+  throw last;
+}
+
+async function save(row) {
+  const supabase = require('../services/supabase');
+  const { error } = await supabase.from('chapter_exercises').upsert(row, { onConflict: 'pdf_file' });
+  if (error) throw new Error(`save failed: ${error.message}`);
+}
+
+async function setStatus(status) {
+  if (!['draft', 'needs_review', 'published'].includes(status)) throw new Error(`unknown status ${status}`);
+  if (!FILTER.books && !FILTER.grades) throw new Error('--set-status needs --books or --grades');
+  const pdfs = chapterList(ROOT, FILTER).map((u) => u.pdf);
+  const { data, error } = await require('../services/supabase').from('chapter_exercises')
+    .update({ status, updated_at: new Date().toISOString() }).in('pdf_file', pdfs).gt('question_count', 0).select('pdf_file');
+  if (error) throw new Error(error.message);
+  console.log(`${(data || []).length} chapters set to ${status}`);
+}
+
+async function build() {
+  let units = chapterList(ROOT, FILTER);
+  if (WRITE && !REDO) {
+    const { data, error } = await require('../services/supabase').from('chapter_exercises').select('pdf_file').in('pdf_file', units.map((u) => u.pdf));
+    if (error) throw new Error(`saved-chapters lookup failed: ${error.message}`);
+    const saved = new Set((data || []).map((r) => r.pdf_file));
+    units = units.filter((u) => !saved.has(u.pdf));
+  }
+  console.log(`chapters: ${units.length}; keys: ${loadKeys().length}; write: ${WRITE}; draft: ${DRAFT}`);
+  const totals = { built: 0, published: 0, needs_review: 0, draft: 0, none: 0, failed: 0 };
+  let n = 0;
+  for (const u of units) {
+    if (LIMIT && n >= LIMIT) break;
+    const done = path.join(OUT, `${u.pdf}.json`);
+    if (fs.existsSync(done) && !REDO) {
+      const d = JSON.parse(fs.readFileSync(done, 'utf8'));
+      if (WRITE && !d.saved && d.row.question_count) {
+        const row = { ...d.row, status: DRAFT ? 'draft' : d.row.status };
+        try { await save(row); d.saved = true; fs.writeFileSync(done, JSON.stringify(d, null, 1)); } catch (e) { console.log(`${u.pdf}: ${e.message}`); }
+      }
+      continue;
+    }
+    n += 1;
+    const tag = `G${u.grade} ${u.subject} ${u.code} ch${u.chapterNo}`;
+    const p = await pdfFor(u);
+    if (!p) { console.log(`${tag} ${u.pdf}: PDF missing`); totals.failed += 1; continue; }
+    const bookText = spawnSync('pdftotext', ['-enc', 'UTF-8', p, '-'], { encoding: 'utf8', maxBuffer: 1 << 27 }).stdout || '';
+    const pages = Math.max(1, bookText.split('\f').length - 1);
+    try {
+      const b64 = fs.readFileSync(p).toString('base64');
+      if (b64.length > 19e6) { console.log(`${tag}: skipped (PDF too large for one call)`); totals.failed += 1; continue; }
+      const t0 = Date.now();
+      const { model, key, parsed } = await extract(b64, buildExtractPrompt(u, pages));
+      const normalized = normalizeExercises(parsed);
+      const verification = verifyAgainstBook(normalized.sections, bookText);
+      const status = decideStatus(verification, { draft: DRAFT });
+      const row = toRow(u, normalized, verification, status, model);
+      const rec = { unit: u, row, saved: false };
+      if (!normalized.questionCount) totals.none += 1;
+      else {
+        totals.built += 1;
+        totals[status] += 1;
+        if (WRITE) { try { await save(row); rec.saved = true; } catch (e) { console.log(`${tag}: ${e.message}`); } }
+      }
+      fs.writeFileSync(done, JSON.stringify(rec, null, 1));
+      const check = verification.script === 'latin' ? `${verification.matched}/${verification.total} found in book text` : 'not English script, needs review';
+      console.log(`${tag} ${u.chapterTitle.slice(0, 30)} [${model} k${key} ${Math.round((Date.now() - t0) / 1000)}s]: ${normalized.sections.length} sections, ${normalized.questionCount} questions, ${check} -> ${normalized.questionCount ? status : 'nothing to save'}${rec.saved ? ', saved' : ''}${verification.unmatched?.length ? ` | not found: ${verification.unmatched.slice(0, 5).join(' ')}` : ''}`);
+    } catch (e) {
+      totals.failed += 1;
+      console.log(`${tag} ${u.pdf}: FAILED ${String(e.message).slice(0, 160)}`);
+      if (/unavailable/.test(e.message)) await sleep(60000);
+    }
+  }
+  console.log(`DONE: ${JSON.stringify(totals)}`);
+}
+
+(SET_STATUS ? setStatus(SET_STATUS) : build()).catch((e) => { console.error(e.message); process.exit(1); });

@@ -105,6 +105,23 @@ Runs on `PORT` (default `3014`).
   mistake step only when the working shows it. Parent (linked) / teacher
   (linked): `GET /practice-followup/report/students/:studentId` (download data;
   no chat or reasoning text).
+- `/chapter-exercises/*` — **Chapter exercises**: the questions printed at the
+  end of each NCERT chapter, with the book's own headings, numbering, options
+  and sub-parts (`routes/chapterExercises.js`, signed-in student only; needs the
+  `chapter_exercises` / `chapter_exercise_answers` tables from aivorah-db
+  `0035`). `GET :pdfFile` (e.g. `jesc101.pdf`) → the chapter's sections plus the
+  student's latest answer and feedback per question (`404 {code:'not_ready'}`
+  until the chapter is published); `POST :pdfFile/check {questionKey, answer}`
+  (`questionKey` = `<section index>:<number>[<part>]`, e.g. `0:5(a)`) → `{verdict:
+  correct|partly|not_yet|unchecked, feedback}`, checked by the LLM chain against
+  the chapter's built lesson text and saved. `GET /teacher/syllabus/current`
+  marks chapters that have published exercises with `hasExercises: true`.
+  Content is built by `scripts/build-chapter-exercises.cjs` (Gemini reads each
+  chapter PDF; English-script chapters are checked word pair by word pair
+  against the PDF text and published when ≥90% of questions match, everything
+  else is saved as `needs_review`), run in the cloud by the manual workflow
+  `.github/workflows/chapter-exercises-build.yml` (pilot: Class 10 Science
+  `jesc1` as drafts; then `--set-status published --books jesc1`).
 - `GET /health`
 
 ## Branching
