@@ -197,9 +197,14 @@ async function setStatus(status) {
 async function build() {
   let units = chapterList(ROOT, FILTER);
   if (WRITE && !REDO) {
-    const { data, error } = await require('../services/supabase').from('chapter_exercises').select('pdf_file').in('pdf_file', units.map((u) => u.pdf));
-    if (error) throw new Error(`saved-chapters lookup failed: ${error.message}`);
-    const saved = new Set((data || []).map((r) => r.pdf_file));
+    // In batches: ~1,500 file names in one filter make the request URL too long.
+    const saved = new Set();
+    const pdfs = units.map((u) => u.pdf);
+    for (let i = 0; i < pdfs.length; i += 150) {
+      const { data, error } = await require('../services/supabase').from('chapter_exercises').select('pdf_file').in('pdf_file', pdfs.slice(i, i + 150));
+      if (error) throw new Error(`saved-chapters lookup failed: ${error.message}`);
+      for (const r of data || []) saved.add(r.pdf_file);
+    }
     units = units.filter((u) => !saved.has(u.pdf));
   }
   console.log(`chapters: ${units.length}; mode: ${TEXT ? 'text (Groq)' : `pdf (Gemini keys: ${loadKeys().length})`}; write: ${WRITE}; draft: ${DRAFT}`);
