@@ -232,15 +232,101 @@ router.get('/current', async (req, res) => {
   res.json({ units });
 });
 
+// Helper: normalize a paper title to a filename (spaces → underscores).
+function paperTitleToFilename(title) {
+  return String(title || '').replace(/\s+/g, '_').trim();
+}
+
+// Helper: construct the PDF URL for a paper from the indian-curriculum-papers repo.
+function constructPaperPdfUrl(paperTitle, curriculum, gradeNum, subjectLower) {
+  const board = (curriculum || 'CBSE').toUpperCase();
+  const gradePadded = String(gradeNum).padStart(2, '0');
+  const subjectTitle = subjectLower.charAt(0).toUpperCase() + subjectLower.slice(1);
+  const fileName = `${paperTitleToFilename(paperTitle)}.pdf`;
+  return `https://raw.githubusercontent.com/aivorah01/indian-curriculum-papers/main/${board}/Class-${gradePadded}/${subjectTitle}/${fileName}`;
+}
+
+// Helper: resolve a Previous Year Paper resource from the published learning path.
+// Returns a BOOK_REFERENCE resource with the PDF URL, or null if not found.
+async function resolvePaperResource(paperIndex, topicId, grade, subject, curriculum) {
+  const gradeNum = parseInt(String(grade || '').replace(/\D/g, ''), 10);
+  const subjectLower = String(subject || '').toLowerCase();
+  if (!gradeNum || !subjectLower) return null;
+
+  try {
+    const { data: lpRows } = await supabase
+      .from('teacher_learning_paths')
+      .select('published_content')
+      .eq('status', 'published')
+      .order('published_at', { ascending: false })
+      .limit(50);
+
+    if (!Array.isArray(lpRows)) return null;
+
+    for (const row of lpRows) {
+      const pub = row?.published_content || {};
+      const meta = pub.metadata || {};
+      const lpGrade = parseInt(String(meta.grade || '').replace(/\D/g, ''), 10);
+      const lpSubject = String(meta.subject || '').toLowerCase();
+      if (lpGrade === gradeNum && lpSubject === subjectLower) {
+        const papersUnit = (pub.units || []).find((u) => /previous year papers/i.test(u.title || ''));
+        if (papersUnit && papersUnit.topics && papersUnit.topics[paperIndex]) {
+          const paper = papersUnit.topics[paperIndex];
+          const paperTitle = paper.title || 'Previous Year Paper';
+
+          // Check if the paper content already has a PDF URL.
+          const pdfUrlFromContent = (paper.content && (paper.content.pdfUrl || paper.content.pdf_url || paper.content.fileUrl || paper.content.file_url)) || null;
+
+          // Otherwise, construct the PDF URL from the indian-curriculum-papers repo.
+          const pdfUrl = pdfUrlFromContent || constructPaperPdfUrl(paperTitle, curriculum, gradeNum, subjectLower);
+
+          return {
+            id: `${topicId}:BOOK_REFERENCE`,
+            topicId,
+            resourceType: 'BOOK_REFERENCE',
+            status: 'READY',
+            sourceTier: 'OFFICIAL_BOOK',
+            source: 'Previous Year Paper',
+            payload: { pdfUrl },
+          };
+        }
+      }
+    }
+  } catch (e) {
+    console.error('[resolvePaperResource] error:', e.message);
+  }
+
+  return null;
+}
+
 // ── GET /teacher/syllabus/topic/:topicId/resources ────────────────────────
 // Resolves all 8 resource types for one DB-backed topic — reuses the same
 // resourceResolver.js the CurriculumProvider layer already uses, so this is
 // exactly what a student would see, not a separate parallel read path.
+//
+// PAPER TOPICS: topics with id `papers-N` are Previous Year Papers appended
+// by /current. They have no row in topic_resources, so resolveAllResources()
+// would return COMING_SOON for everything. Here we intercept them and return
+// a BOOK_REFERENCE with the PDF URL from the indian-curriculum-papers repo.
 router.get('/topic/:topicId/resources', async (req, res) => {
   try {
+    const topicId = req.params.topicId;
+    const paperMatch = /^papers-(\d+)$/.exec(topicId);
+
+    if (paperMatch) {
+      const paperIndex = parseInt(paperMatch[1], 10);
+      const { grade, subject, curriculum = 'CBSE' } = req.query;
+
+      // Resolve the paper content from the published learning path.
+      const paperResource = await resolvePaperResource(paperIndex, topicId, grade, subject, curriculum);
+      if (paperResource) {
+        return res.json({ ok: true, topicId, resources: [paperResource] });
+      }
+    }
+
     const { resolveAllResources } = require('../services/curriculum/resourceResolver');
-    const resources = await resolveAllResources({ topicId: req.params.topicId });
-    res.json({ ok: true, topicId: req.params.topicId, resources });
+    const resources = await resolveAllResources({ topicId });
+    res.json({ ok: true, topicId, resources });
   } catch (err) {
     console.error('[syllabus/topic/resources] error:', err.message);
     res.status(500).json({ error: 'Could not resolve topic resources.' });
