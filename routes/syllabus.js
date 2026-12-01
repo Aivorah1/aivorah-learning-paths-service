@@ -183,6 +183,52 @@ router.get('/current', async (req, res) => {
     console.error('[syllabus/current] chapter exercises unavailable:', e.message);
   }
 
+  // Append a "Previous Year Papers" unit when a teacher has published one for this grade/subject.
+  // The papers live in teacher_learning_paths.published_content (added via the add_papers scripts);
+  // the syllabus endpoint builds book chapters from syllabus-map.js and ignores that table, so we
+  // fetch the published papers unit here and append it so students see it in the standard syllabus view.
+  try {
+    const gradeNum = parseInt(String(grade || '').replace(/\D/g, ''), 10);
+    const subjectLower = String(subject || '').toLowerCase();
+    if (gradeNum && subjectLower) {
+      const { data: lpRows } = await supabase
+        .from('teacher_learning_paths')
+        .select('published_content')
+        .eq('status', 'published')
+        .order('published_at', { ascending: false })
+        .limit(50);
+      if (Array.isArray(lpRows)) {
+        for (const row of lpRows) {
+          const pub = row?.published_content || {};
+          const meta = pub.metadata || {};
+          const lpGrade = parseInt(String(meta.grade || '').replace(/\D/g, ''), 10);
+          const lpSubject = String(meta.subject || '').toLowerCase();
+          if (lpGrade === gradeNum && lpSubject === subjectLower) {
+            const papersUnit = (pub.units || []).find((u) => /previous year papers/i.test(u.title || ''));
+            if (papersUnit && papersUnit.topics && papersUnit.topics.length) {
+              units.push({
+                unitNo: units.length + 1,
+                title: papersUnit.title,
+                topics: papersUnit.topics.map((t, i) => ({
+                  id: `papers-${i}`,
+                  name: t.title || 'Previous Year Paper',
+                  kind: 'paper',
+                  page: null,
+                  content: t.content || null,
+                })),
+                pending: false,
+                isPapersUnit: true,
+              });
+              break;
+            }
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.error('[syllabus/current] previous-year papers append unavailable:', e.message);
+  }
+
   res.json({ units });
 });
 
