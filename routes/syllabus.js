@@ -238,20 +238,51 @@ function paperTitleToFilename(title) {
 }
 
 // Helper: construct the PDF URL for a paper from the indian-curriculum-papers repo.
+// Works even when grade/subject are missing by parsing them from the paper title.
 function constructPaperPdfUrl(paperTitle, curriculum, gradeNum, subjectLower) {
   const board = (curriculum || 'CBSE').toUpperCase();
-  const gradePadded = String(gradeNum).padStart(2, '0');
-  const subjectTitle = subjectLower.charAt(0).toUpperCase() + subjectLower.slice(1);
-  const fileName = `${paperTitleToFilename(paperTitle)}.pdf`;
+  const titleStr = paperTitleToFilename(paperTitle);
+
+  // If grade/subject weren't passed in, try to parse them from the paper title.
+  // Paper titles often look like "2019-20_English_Sample_2019-20" or "Class-9_English_Term1".
+  let g = gradeNum;
+  let s = subjectLower;
+
+  if (!g || !s) {
+    const classMatch = titleStr.match(/(?:class[_-]?)?(\d{1,2})/i);
+    if (classMatch) g = parseInt(classMatch[1], 10);
+
+    // Common subject names in paper titles.
+    const subjectMap = {
+      english: 'English', mathematics: 'Mathematics', math: 'Mathematics', maths: 'Mathematics',
+      science: 'Science', social: 'Social-Science', 'social-science': 'Social-Science',
+      hindi: 'Hindi', sanskrit: 'Sanskrit', computer: 'Computer-Applications',
+      'computer-applications': 'Computer-Applications',
+    };
+    const lowerTitle = titleStr.toLowerCase();
+    for (const [key, val] of Object.entries(subjectMap)) {
+      if (lowerTitle.includes(key)) { s = val.toLowerCase(); break; }
+    }
+  }
+
+  if (!g || !s) {
+    // Fallback: put the file under a generic path. The frontend can still open the PDF.
+    return `https://raw.githubusercontent.com/aivorah01/indian-curriculum-papers/main/${board}/${titleStr}.pdf`;
+  }
+
+  const gradePadded = String(g).padStart(2, '0');
+  const subjectTitle = s.charAt(0).toUpperCase() + s.slice(1);
+  const fileName = `${titleStr}.pdf`;
   return `https://raw.githubusercontent.com/aivorah01/indian-curriculum-papers/main/${board}/Class-${gradePadded}/${subjectTitle}/${fileName}`;
 }
 
 // Helper: resolve a Previous Year Paper resource from the published learning path.
 // Returns a BOOK_REFERENCE resource with the PDF URL, or null if not found.
+// Searches ALL published learning paths (not just grade/subject match) so it
+// works even when the frontend doesn't pass grade/subject query params.
 async function resolvePaperResource(paperIndex, topicId, grade, subject, curriculum) {
   const gradeNum = parseInt(String(grade || '').replace(/\D/g, ''), 10);
   const subjectLower = String(subject || '').toLowerCase();
-  if (!gradeNum || !subjectLower) return null;
 
   try {
     const { data: lpRows } = await supabase
@@ -268,28 +299,32 @@ async function resolvePaperResource(paperIndex, topicId, grade, subject, curricu
       const meta = pub.metadata || {};
       const lpGrade = parseInt(String(meta.grade || '').replace(/\D/g, ''), 10);
       const lpSubject = String(meta.subject || '').toLowerCase();
-      if (lpGrade === gradeNum && lpSubject === subjectLower) {
-        const papersUnit = (pub.units || []).find((u) => /previous year papers/i.test(u.title || ''));
-        if (papersUnit && papersUnit.topics && papersUnit.topics[paperIndex]) {
-          const paper = papersUnit.topics[paperIndex];
-          const paperTitle = paper.title || 'Previous Year Paper';
 
-          // Check if the paper content already has a PDF URL.
-          const pdfUrlFromContent = (paper.content && (paper.content.pdfUrl || paper.content.pdf_url || paper.content.fileUrl || paper.content.file_url)) || null;
+      // Prefer the learning path that matches the student's grade/subject,
+      // but fall back to any papers unit if grade/subject weren't provided.
+      const matches = (!gradeNum || lpGrade === gradeNum) && (!subjectLower || lpSubject === subjectLower);
+      if (!matches) continue;
 
-          // Otherwise, construct the PDF URL from the indian-curriculum-papers repo.
-          const pdfUrl = pdfUrlFromContent || constructPaperPdfUrl(paperTitle, curriculum, gradeNum, subjectLower);
+      const papersUnit = (pub.units || []).find((u) => /previous year papers/i.test(u.title || ''));
+      if (papersUnit && papersUnit.topics && papersUnit.topics[paperIndex]) {
+        const paper = papersUnit.topics[paperIndex];
+        const paperTitle = paper.title || 'Previous Year Paper';
 
-          return {
-            id: `${topicId}:BOOK_REFERENCE`,
-            topicId,
-            resourceType: 'BOOK_REFERENCE',
-            status: 'READY',
-            sourceTier: 'OFFICIAL_BOOK',
-            source: 'Previous Year Paper',
-            payload: { pdfUrl },
-          };
-        }
+        // Check if the paper content already has a PDF URL.
+        const pdfUrlFromContent = (paper.content && (paper.content.pdfUrl || paper.content.pdf_url || paper.content.fileUrl || paper.content.file_url)) || null;
+
+        // Otherwise, construct the PDF URL from the indian-curriculum-papers repo.
+        const pdfUrl = pdfUrlFromContent || constructPaperPdfUrl(paperTitle, curriculum, gradeNum || lpGrade, subjectLower || lpSubject);
+
+        return {
+          id: `${topicId}:BOOK_REFERENCE`,
+          topicId,
+          resourceType: 'BOOK_REFERENCE',
+          status: 'READY',
+          sourceTier: 'OFFICIAL_BOOK',
+          source: 'Previous Year Paper',
+          payload: { pdfUrl },
+        };
       }
     }
   } catch (e) {
