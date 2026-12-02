@@ -237,6 +237,8 @@ function paperTitleToFilename(title) {
   return String(title || '').replace(/\s+/g, '_').trim();
 }
 
+const PAPERS_REPO_RAW = 'https://raw.githubusercontent.com/aivorah01/indian-curriculum-papers/main/';
+
 // Helper: construct the PDF URL for a paper from the indian-curriculum-papers repo.
 // Works even when grade/subject are missing by parsing them from the paper title.
 function constructPaperPdfUrl(paperTitle, curriculum, gradeNum, subjectLower) {
@@ -314,7 +316,13 @@ async function resolvePaperResource(paperIndex, topicId, grade, subject, curricu
         const pdfUrlFromContent = (paper.content && (paper.content.pdfUrl || paper.content.pdf_url || paper.content.fileUrl || paper.content.file_url)) || null;
 
         // Otherwise, construct the PDF URL from the indian-curriculum-papers repo.
-        const pdfUrl = pdfUrlFromContent || constructPaperPdfUrl(paperTitle, curriculum, gradeNum || lpGrade, subjectLower || lpSubject);
+        // Every paper stores its real place in the papers repo (content.paperPath, e.g.
+        // "CBSE/Class-9/School-Papers/2015-16/Mathematics_Worksheet_QP.pdf"). Guessing from the title pointed many
+        // papers at files that don't exist (404 in the preview), so the guess is only a last resort.
+        const paperPath = paper.content && typeof paper.content.paperPath === 'string' ? paper.content.paperPath.replace(/^\/+/, '') : '';
+        const pdfUrl = pdfUrlFromContent
+          || (paperPath ? PAPERS_REPO_RAW + paperPath.split('/').map(encodeURIComponent).join('/') : null)
+          || constructPaperPdfUrl(paperTitle, curriculum, gradeNum || lpGrade, subjectLower || lpSubject);
 
         return {
           id: `${topicId}:BOOK_REFERENCE`,
@@ -555,3 +563,4 @@ router.get('/topic-by-name/resources', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.resolvePaperResource = resolvePaperResource;
