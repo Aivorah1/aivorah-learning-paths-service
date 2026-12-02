@@ -37,12 +37,18 @@ function chapterList(root, { grades = null, subjects = null, books = null } = {}
 const language = (subject) => (/hindi/i.test(subject) ? 'Hindi (Devanagari script)' : /urdu/i.test(subject) ? 'Urdu (Urdu script)'
   : /sanskrit/i.test(subject) ? 'Sanskrit/Hindi (Devanagari script)' : 'the language the book is printed in');
 
-function buildExtractPrompt(u, pages) {
+// What to copy. 'end' (default): the end-of-chapter block. 'all': every question set the chapter gives students,
+// for books (e.g. the new English readers) that print their exercises after each reading instead of at the end.
+const SCOPE_END = `Copy, exactly as printed, the questions the chapter gives students to answer at its END: the end-of-chapter exercise block(s), whatever the book calls them (e.g. "Exercises", "Questions", "Let us reflect", "Let us discuss", "Think and answer", "Reading is fun", "Let us write", "Figure it Out", "Project/Activity").
+If the book places its numbered exercise sets after sections instead (e.g. "Exercise 1.1", "Exercise 1.2" in a Maths book), copy every numbered exercise set in the order printed.
+Do NOT copy: question boxes printed in the middle of the chapter between sections (e.g. the short "Questions" boxes in Science), worked examples, solutions or answers, summaries, "What you have learnt", or notes for teachers.`;
+const SCOPE_ALL = `Copy, exactly as printed, EVERY set of questions and tasks the chapter gives students to answer or do, wherever it is printed: the questions after each reading or section (e.g. "Reading for Meaning", "Reflect and Respond", "Let us discuss", "Think and answer", "Vocabulary and Structures in Context", "Listen and Respond", "Speaking Activity", "Writing Task", "Figure it Out", "Exercises"), in the order printed. Keep each set under its own printed heading.
+Do NOT copy: the reading texts, stories or poems themselves, explanations, worked examples, solutions or answers, tips or "points to remember" boxes, transcripts, or notes for teachers.`;
+
+function buildExtractPrompt(u, pages, { scope = 'end' } = {}) {
   return `The attached PDF is Chapter ${u.chapterNo} "${u.chapterTitle}" (${pages} pages) of the NCERT Grade ${u.grade} ${u.subject} textbook "${u.book}".
 
-Copy, exactly as printed, the questions the chapter gives students to answer at its END: the end-of-chapter exercise block(s), whatever the book calls them (e.g. "Exercises", "Questions", "Let us reflect", "Let us discuss", "Think and answer", "Reading is fun", "Let us write", "Figure it Out", "Project/Activity").
-If the book places its numbered exercise sets after sections instead (e.g. "Exercise 1.1", "Exercise 1.2" in a Maths book), copy every numbered exercise set in the order printed.
-Do NOT copy: question boxes printed in the middle of the chapter between sections (e.g. the short "Questions" boxes in Science), worked examples, solutions or answers, summaries, "What you have learnt", or notes for teachers.
+${scope === 'all' ? SCOPE_ALL : SCOPE_END}
 
 Rules:
 - Word for word, in ${language(u.subject)}, with the book's own headings, question numbers ("1", "2", "Q3"), sub-part labels ("(a)", "(i)") and option labels. Never reword, shorten, translate, merge, fix or add questions.

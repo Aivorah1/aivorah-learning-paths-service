@@ -46,3 +46,20 @@ test('a continuation reply is merged into the same section without repeating que
   const b = [{ heading: 'Exercises', questions: [{ number: '2' }, { number: '3' }] }, { heading: 'Group Activity', questions: [{ number: '1' }] }];
   expect(mergeSections(a, b).map((s) => [s.heading, s.questions.map((q) => q.number).join(',')])).toEqual([['EXERCISES', '1,2,3'], ['Group Activity', '1']]);
 });
+
+test('whole-chapter mode: pages are grouped in order into parts that fit the size limit', () => {
+  const { chapterParts } = require('../../services/chapterExercises/textRegion');
+  const text = ['a'.repeat(300), 'b'.repeat(300), 'c'.repeat(300), 'd'.repeat(900)].join('\f');
+  const parts = chapterParts(text, 700);
+  expect(parts.map((p) => p.pages)).toEqual([[1, 2], [3], [4]]);
+  expect(parts[0].text).toMatch(/^\[Page 1\]\na+\n\n\[Page 2\]\nb+$/);
+});
+
+test('whole-chapter prompt asks for every question set, not only the end of the chapter, and not the readings', () => {
+  const u = { grade: 9, subject: 'English', book: 'Kaveri', chapterNo: 1, chapterTitle: 'How I Taught My Grandmother to Read' };
+  const all = buildTextPrompt(u, 33, { text: '[Page 12]\nII Answer the following questions.', pages: [12] }, { scope: 'all' });
+  expect(all).toContain('EVERY set of questions and tasks');
+  expect(all).toContain('the reading texts, stories or poems themselves');
+  expect(all).not.toContain('at its END');
+  expect(buildTextPrompt(u, 33, { text: 'x', pages: [1] })).toContain('at its END');
+});
