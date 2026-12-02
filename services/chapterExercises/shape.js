@@ -3,7 +3,8 @@
 // Pure functions only, so the build script, the routes and the tests share them.
 
 const QUESTION_TYPES = ['mcq', 'true_false', 'fill_blank', 'match', 'short', 'long', 'activity'];
-const MAX_SECTIONS = 20;
+// Whole-chapter copies of the new readers have many small question sets (two readings x several tasks).
+const MAX_SECTIONS = 60;
 const MAX_QUESTIONS = 80;
 const MAX_ITEMS = 30;
 const MAX_TEXT = 3000;
