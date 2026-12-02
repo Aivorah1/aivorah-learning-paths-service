@@ -127,6 +127,11 @@ Runs on `PORT` (default `3014`).
   are sent); a chapter is published only when its numbering also runs 1, 2, 3...
   in every section. Image-only PDFs and Hindi/Urdu books are skipped for the
   Gemini PDF mode.
+- `GET /papers/pdf?path=<repo path>.pdf` — a Previous Year Paper from the public
+  `aivorah01/indian-curriculum-papers` repo, re-served as an inline PDF
+  (`application/pdf`, `Content-Disposition: inline`) so the website's preview
+  iframe shows it (raw.githubusercontent.com only downloads and forbids
+  framing). Only `.pdf` paths inside that repo; up to 40 MB.
 - `GET /health`
 
 ## Branching
