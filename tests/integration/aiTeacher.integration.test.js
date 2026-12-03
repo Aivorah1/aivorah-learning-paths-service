@@ -181,3 +181,51 @@ test('model failure: a retry message, no state change', async () => {
   expect(r.body.kind).toBe('error');
   expect(r.body.segments[0].caption).toMatch(/couldn't prepare that/);
 });
+
+describe('asked from a Learning Paths topic page (Ask Aivorah context)', () => {
+  const ask = (transcript, context, state) => request(app).post('/ai-teacher/turn').set(as(DEMO)).send({ transcript, state, context });
+  const PAGE = { subject: 'Science', chapter: 'The Invisible Living World: Beyond Our Naked Eye', topic: 'Cells under the school microscope' };
+
+  test('a question that names no topic is answered on the page topic, with its source and textbook lookup', async () => {
+    deps.classify = jest.fn(async () => ({ intent: 'explain', topic: null, subject: null }));
+    const r = await ask('i still do not get it', PAGE);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ kind: 'lesson', topic: { title: 'Cells under the school microscope', subject: 'Science', grounded: true } });
+    expect(r.body.topic.source).toBe('Science · The Invisible Living World: Beyond Our Naked Eye · Cells under the school microscope');
+    expect(lessonCalls[0]).toMatchObject({ subject: 'Science', topicTitle: 'Cells under the school microscope', request: 'i still do not get it' });
+    // the page topic is looked up in the textbook by name; it is never called "not in your Learning Paths"
+    expect(deps.curriculumContent).toHaveBeenCalledWith(expect.objectContaining({ page: true, title: 'Cells under the school microscope', grade: 8 }));
+    expect(JSON.stringify(r.body.blocks)).not.toMatch(/isn't in your Learning Paths/);
+    expect(deps.classify.mock.calls[0][1]).toMatchObject({ subject: 'Science', topic: 'Cells under the school microscope' });
+  });
+
+  test('a page topic that is a syllabus title becomes that grounded syllabus topic', async () => {
+    deps.classify = jest.fn(async () => ({ intent: 'explain', topic: null, subject: null }));
+    const r = await ask('tell me more please', { ...PAGE, topic: 'What is a cell' });
+    expect(r.body.topic).toMatchObject({ title: 'What Is a Cell', grade: 8, chapter: 2, grounded: true });
+    expect(r.body.topic.source).toMatch(/^CBSE Grade 8 Science · Ch 2 /);
+    expect(r.body.state.topicKey).toMatch(/^CBSE\|8\|Science\|2\|What Is a Cell$/);
+  });
+
+  test('naming another syllabus topic leaves the page; an unknown named thing stays on the page topic', async () => {
+    const lcm = await ask('Explain LCM', PAGE);
+    expect(lcm.body.topic).toMatchObject({ title: 'Common Multiples and Common Factors', subject: 'Mathematics' });
+    deps.classify = jest.fn(async () => ({ intent: 'explain', topic: null, subject: null }));
+    const other = await ask('why does the slide need a coverslip', PAGE);
+    expect(other.body.topic.title).toBe('Cells under the school microscope');
+    expect(lessonCalls[1].request).toBe('why does the slide need a coverslip');
+  });
+
+  test('a practice request on the page asks a question about the page topic', async () => {
+    const p = await ask('give me a question to practise', PAGE);
+    expect(p.body.kind).toBe('practice');
+    expect(deps.generateQuestion.mock.calls[0][0].topic).toMatchObject({ title: 'Cells under the school microscope', subject: 'Science' });
+    expect(mockDb.questions[0].topic_key).toBe('general|Science|Cells under the school microscope');
+  });
+
+  test('a junk context is ignored', async () => {
+    deps.classify = jest.fn(async () => ({ intent: 'explain', topic: null, subject: null }));
+    const r = await ask('explain this', { topic: 42, subject: ['x'] });
+    expect(r.body.kind).toBe('clarify');
+  });
+});
