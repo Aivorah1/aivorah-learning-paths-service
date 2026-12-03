@@ -46,7 +46,7 @@ function topicView(t, grounded) {
   return {
     key: t.key || null, title: t.title, subject: t.subject, grade: t.grade || null,
     chapter: t.chapter || null, chapterTitle: t.chapterTitle || null, section: t.section || null,
-    source: t.key ? curriculum.sourceLabel(t) : null, grounded: !!grounded,
+    source: sourceOf(t), grounded: !!grounded,
   };
 }
 
@@ -54,6 +54,31 @@ function reply(kind, parts, extra = {}) {
   return { kind, language: extra.language || 'en', board: extra.board || 'keep', topic: extra.topic ?? null, practice: extra.practice || null,
     feedback: extra.feedback || null, segments: parts.segments || [], blocks: parts.blocks || [], state: extra.state };
 }
+
+// The Learning Paths topic page the question is asked from (Ask Aivorah sends
+// { subject, chapter, topic }). It is the student's own lesson, so it becomes the
+// active topic whenever the conversation has none: the exact syllabus topic when
+// its title is one, otherwise the page's topic by name (curriculumContent still
+// finds its textbook text by the topic or chapter title).
+const SCHOOL_SUBJECT = /^(Mathematics|Hindi|Science|English|Social Science)$/;
+const clean = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+const same = (a, b) => clean(a, 200).toLowerCase() === clean(b, 200).toLowerCase();
+function pageTopic(context, scope) {
+  if (!context || typeof context !== 'object') return null;
+  const title = clean(context.topic, 120);
+  if (!title) return null;
+  const subjectRaw = clean(context.subject, 40);
+  const subject = SCHOOL_SUBJECT.test(subjectRaw) ? subjectRaw : null;
+  const chapterTitle = clean(context.chapter, 120) || null;
+  if (subject && scope.grade) {
+    const own = curriculum.topicIndex(scope, subject).filter((t) => t.grade === scope.grade);
+    const exact = own.find((t) => same(t.title, title));
+    if (exact) return exact;
+  }
+  return { key: null, page: true, title, subject: subjectRaw || 'General', grade: scope.grade, chapterTitle };
+}
+const pageSource = (t) => [t.subject, t.chapterTitle, t.title].filter(Boolean).join(' · ');
+const sourceOf = (t) => (t?.key ? curriculum.sourceLabel(t) : t?.page ? pageSource(t) : null);
 
 // Words left after removing request words: is a topic actually named?
 const namesTopic = (text) => curriculum.expandQuery(text).text.split(' ').some((w) => w.length > 2 && !GENERIC.has(w));
@@ -72,12 +97,14 @@ function grade(q, transcript) {
   return { given: transcript.trim().slice(0, 120), correct, expected: String(q.answer?.values?.[0] ?? '') };
 }
 
-async function handleTurn({ student, transcript, state = {} }, deps) {
+async function handleTurn({ student, transcript, state = {}, context = null }, deps) {
   const t = String(transcript || '').replace(/\s+/g, ' ').trim().slice(0, MAX_TRANSCRIPT);
   const scope = curriculum.scopeOf(student);
   // The active topic only counts if this student may still be taught it.
   let active = state.topicKey ? curriculum.authorizedTopic(state.topicKey, scope) : null;
   if (active && state.kind) active = { ...active, arithmetic: state.kind };
+  const page = pageTopic(context, scope);
+  if (!active && page) active = page;
   const subjectNow = active?.subject || (typeof state.subject === 'string' ? state.subject.slice(0, 40) : null);
   let language = langOf(subjectNow);
   const L = () => LINES[language];
@@ -141,11 +168,14 @@ async function handleTurn({ student, transcript, state = {} }, deps) {
 
   // ── explain / example / practice: which topic? ──
   let topic = active;
+  // A page topic is the student's own lesson even when it isn't an exact syllabus title.
   let grounded = !!active;
   const request = named || t;
   if (namesTopic(request) || !active) {
-    const subj = namedSubject && /^(Mathematics|Hindi|Science|English|Social Science)$/.test(namedSubject) ? namedSubject : undefined;
-    let r = curriculum.resolveTopic(request, scope, { subject: subj });
+    const subj = namedSubject && SCHOOL_SUBJECT.test(namedSubject) ? namedSubject : undefined;
+    // On a topic page, look in that page's subject first.
+    let r = curriculum.resolveTopic(request, scope, { subject: subj || (page && SCHOOL_SUBJECT.test(page.subject) ? page.subject : undefined) });
+    if (!subj && page && !r.topic && !r.options.length) r = curriculum.resolveTopic(request, scope, {});
     // A weak match (one word of a title, no known synonym) may be a non-school
     // request that happens to share a word: the model decides before we teach it.
     if (r.topic && !named && r.topic.titleHits < 2 && !r.topic.synonymHit) {
@@ -155,9 +185,14 @@ async function handleTurn({ student, transcript, state = {} }, deps) {
         named = c.topic;
         namedSubject = namedSubject || c.subject;
         r = curriculum.resolveTopic(c.topic, scope, { subject: subj });
+      } else if (!c.topic && page && active === page) {
+        r = { topic: null, options: [] }; // one shared word is not enough to leave the page's topic
       }
     }
-    if (r.topic) { topic = r.topic; grounded = true; } else if (r.options.length) {
+    if (r.topic) { topic = r.topic; grounded = true; } else if (page && active === page) {
+      // Nothing else in the syllabus is named: the question is about this page's topic.
+      topic = page;
+    } else if (r.options.length) {
       const opts = r.options.map((o) => `${o.title} (Grade ${o.grade} ${o.subject})`).join(' or ');
       return reply('clarify', compose.say(`Do you mean ${opts}?`), { language, state: keep() });
     } else {
@@ -206,8 +241,8 @@ async function handleTurn({ student, transcript, state = {} }, deps) {
   const content = await deps.curriculumContent(topic).catch(() => null);
   const notes = [];
   const hi = language === 'hi';
-  if (!grounded) notes.push(hi ? 'यह आपके Learning Paths में नहीं है, इसलिए यह एक सामान्य व्याख्या है।' : `This isn't in your Learning Paths, so here is a general ${gradeLabel} explanation.`);
-  else if (!content?.text) notes.push(hi ? `मुझे अभी आपकी पाठ्यपुस्तक में यह पाठ नहीं मिला, इसलिए यह एक सामान्य व्याख्या है (${curriculum.sourceLabel(topic)})।` : `I couldn't find this lesson's text in your textbook just now, so this is a general explanation (${curriculum.sourceLabel(topic)}).`);
+  if (!grounded && !topic.page) notes.push(hi ? 'यह आपके Learning Paths में नहीं है, इसलिए यह एक सामान्य व्याख्या है।' : `This isn't in your Learning Paths, so here is a general ${gradeLabel} explanation.`);
+  else if (!content?.text) notes.push(hi ? `मुझे अभी आपकी पाठ्यपुस्तक में यह पाठ नहीं मिला, इसलिए यह एक सामान्य व्याख्या है (${sourceOf(topic)})।` : `I couldn't find this lesson's text in your textbook just now, so this is a general explanation (${sourceOf(topic)}).`);
   if (/\b(diagram|picture|image|video|chart|figure)\b|चित्र|वीडियो/i.test(t) && !(content?.images || []).length) notes.push(hi ? 'इसके लिए आपके पाठ्यक्रम में कोई चित्र या वीडियो नहीं है, इसलिए मैं शब्दों में समझाऊँगा।' : "There's no diagram or video for this in your curriculum, so I'll explain it in words.");
 
   const blocks = notes.map((text) => ({ id: `n${Math.random().toString(36).slice(2, 8)}`, type: 'note', text }));
@@ -219,7 +254,7 @@ async function handleTurn({ student, transcript, state = {} }, deps) {
   if (!skipModel) {
     try {
       const lesson = await deps.lessonFromModel({ kind: intent === 'example' ? 'example' : 'explain', language, grade: student.grade, subject: topic.subject, topicTitle: topic.title,
-        request: t, sourceLabel: curriculum.sourceLabel(topic) || 'general', curriculumText: content?.text || '', images: content?.images || [], arithmetic: kind, avoidExamples: examples });
+        request: t, sourceLabel: sourceOf(topic) || 'general', curriculumText: content?.text || '', images: content?.images || [], arithmetic: kind, avoidExamples: examples });
       title = lesson.title || title;
       blocks.push(...lesson.blocks);
       segments.push(...lesson.segments);
@@ -240,4 +275,4 @@ async function handleTurn({ student, transcript, state = {} }, deps) {
   return reply(intent === 'example' ? 'example' : 'lesson', { segments, blocks }, { language, board: 'replace', topic: { ...view, title }, state: nextState({ examples: newExamples }) });
 }
 
-module.exports = { handleTurn, langOf, firstName, grade, LINES };
+module.exports = { handleTurn, pageTopic, langOf, firstName, grade, LINES };
