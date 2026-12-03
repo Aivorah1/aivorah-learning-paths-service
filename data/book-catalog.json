@@ -735,11 +735,12 @@
   "hidden": false
  },
  "fepr1": {
+  "title": "Poorvi",
   "grade": 6,
-  "subject": "Social Science",
+  "subject": "English",
   "chapters": 5,
   "withLessons": 0,
-  "hidden": true
+  "hidden": false
  },
  "fekb1": {
   "grade": 6,

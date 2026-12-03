@@ -173,18 +173,203 @@ router.get('/current', async (req, res) => {
     console.error('[syllabus/current] book sections unavailable:', e.message);
   }
 
+  // Chapters whose end-of-chapter textbook exercises are built and published (chapter_exercises, aivorah-db 0035).
+  // The flag is only added when true, so the screen shows the exercises button only where there is something to open.
+  try {
+    const { publishedAmong } = require('../services/chapterExercises/store');
+    const ready = await publishedAmong(units.map((u) => u.pdfFile).filter(Boolean));
+    if (ready.size) units = units.map((u) => (u.pdfFile && ready.has(String(u.pdfFile).toLowerCase()) ? { ...u, hasExercises: true } : u));
+  } catch (e) {
+    console.error('[syllabus/current] chapter exercises unavailable:', e.message);
+  }
+
+  // Append a "Previous Year Papers" unit when a teacher has published one for this grade/subject.
+  // The papers live in teacher_learning_paths.published_content (added via the add_papers scripts);
+  // the syllabus endpoint builds book chapters from syllabus-map.js and ignores that table, so we
+  // fetch the published papers unit here and append it so students see it in the standard syllabus view.
+  try {
+    const gradeNum = parseInt(String(grade || '').replace(/\D/g, ''), 10);
+    const subjectLower = String(subject || '').toLowerCase();
+    if (gradeNum && subjectLower) {
+      const { data: lpRows } = await supabase
+        .from('teacher_learning_paths')
+        .select('published_content')
+        .eq('status', 'published')
+        .order('published_at', { ascending: false })
+        .limit(50);
+      if (Array.isArray(lpRows)) {
+        for (const row of lpRows) {
+          const pub = row?.published_content || {};
+          const meta = pub.metadata || {};
+          const lpGrade = parseInt(String(meta.grade || '').replace(/\D/g, ''), 10);
+          const lpSubject = String(meta.subject || '').toLowerCase();
+          if (lpGrade === gradeNum && lpSubject === subjectLower) {
+            const papersUnit = (pub.units || []).find((u) => /previous year papers/i.test(u.title || ''));
+            if (papersUnit && papersUnit.topics && papersUnit.topics.length) {
+              units.push({
+                unitNo: units.length + 1,
+                title: papersUnit.title,
+                topics: papersUnit.topics.map((t, i) => ({
+                  id: `papers-${i}`,
+                  name: t.title || 'Previous Year Paper',
+                  kind: 'paper',
+                  page: null,
+                  content: t.content || null,
+                })),
+                pending: false,
+                isPapersUnit: true,
+              });
+              break;
+            }
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.error('[syllabus/current] previous-year papers append unavailable:', e.message);
+  }
+
   res.json({ units });
 });
+
+// Helper: normalize a paper title to a filename (spaces → underscores).
+function paperTitleToFilename(title) {
+  return String(title || '').replace(/\s+/g, '_').trim();
+}
+
+const PAPERS_REPO_RAW = 'https://raw.githubusercontent.com/aivorah01/indian-curriculum-papers/main/';
+
+// Helper: construct the PDF URL for a paper from the indian-curriculum-papers repo.
+// Works even when grade/subject are missing by parsing them from the paper title.
+function constructPaperPdfUrl(paperTitle, curriculum, gradeNum, subjectLower) {
+  const board = (curriculum || 'CBSE').toUpperCase();
+  const titleStr = paperTitleToFilename(paperTitle);
+
+  // If grade/subject weren't passed in, try to parse them from the paper title.
+  // Paper titles often look like "2019-20_English_Sample_2019-20" or "Class-9_English_Term1".
+  let g = gradeNum;
+  let s = subjectLower;
+
+  if (!g || !s) {
+    const classMatch = titleStr.match(/(?:class[_-]?)?(\d{1,2})/i);
+    if (classMatch) g = parseInt(classMatch[1], 10);
+
+    // Common subject names in paper titles.
+    const subjectMap = {
+      english: 'English', mathematics: 'Mathematics', math: 'Mathematics', maths: 'Mathematics',
+      science: 'Science', social: 'Social-Science', 'social-science': 'Social-Science',
+      hindi: 'Hindi', sanskrit: 'Sanskrit', computer: 'Computer-Applications',
+      'computer-applications': 'Computer-Applications',
+    };
+    const lowerTitle = titleStr.toLowerCase();
+    for (const [key, val] of Object.entries(subjectMap)) {
+      if (lowerTitle.includes(key)) { s = val.toLowerCase(); break; }
+    }
+  }
+
+  if (!g || !s) {
+    // Fallback: put the file under a generic path. The frontend can still open the PDF.
+    return `https://raw.githubusercontent.com/aivorah01/indian-curriculum-papers/main/${board}/${titleStr}.pdf`;
+  }
+
+  const gradePadded = String(g).padStart(2, '0');
+  const subjectTitle = s.charAt(0).toUpperCase() + s.slice(1);
+  const fileName = `${titleStr}.pdf`;
+  return `https://raw.githubusercontent.com/aivorah01/indian-curriculum-papers/main/${board}/Class-${gradePadded}/${subjectTitle}/${fileName}`;
+}
+
+// Helper: resolve a Previous Year Paper resource from the published learning path.
+// Returns a BOOK_REFERENCE resource with the PDF URL, or null if not found.
+// Searches ALL published learning paths (not just grade/subject match) so it
+// works even when the frontend doesn't pass grade/subject query params.
+async function resolvePaperResource(paperIndex, topicId, grade, subject, curriculum) {
+  const gradeNum = parseInt(String(grade || '').replace(/\D/g, ''), 10);
+  const subjectLower = String(subject || '').toLowerCase();
+
+  try {
+    const { data: lpRows } = await supabase
+      .from('teacher_learning_paths')
+      .select('published_content')
+      .eq('status', 'published')
+      .order('published_at', { ascending: false })
+      .limit(50);
+
+    if (!Array.isArray(lpRows)) return null;
+
+    for (const row of lpRows) {
+      const pub = row?.published_content || {};
+      const meta = pub.metadata || {};
+      const lpGrade = parseInt(String(meta.grade || '').replace(/\D/g, ''), 10);
+      const lpSubject = String(meta.subject || '').toLowerCase();
+
+      // Prefer the learning path that matches the student's grade/subject,
+      // but fall back to any papers unit if grade/subject weren't provided.
+      const matches = (!gradeNum || lpGrade === gradeNum) && (!subjectLower || lpSubject === subjectLower);
+      if (!matches) continue;
+
+      const papersUnit = (pub.units || []).find((u) => /previous year papers/i.test(u.title || ''));
+      if (papersUnit && papersUnit.topics && papersUnit.topics[paperIndex]) {
+        const paper = papersUnit.topics[paperIndex];
+        const paperTitle = paper.title || 'Previous Year Paper';
+
+        // Check if the paper content already has a PDF URL.
+        const pdfUrlFromContent = (paper.content && (paper.content.pdfUrl || paper.content.pdf_url || paper.content.fileUrl || paper.content.file_url)) || null;
+
+        // Otherwise, construct the PDF URL from the indian-curriculum-papers repo.
+        // Every paper stores its real place in the papers repo (content.paperPath, e.g.
+        // "CBSE/Class-9/School-Papers/2015-16/Mathematics_Worksheet_QP.pdf"). Guessing from the title pointed many
+        // papers at files that don't exist (404 in the preview), so the guess is only a last resort.
+        const paperPath = paper.content && typeof paper.content.paperPath === 'string' ? paper.content.paperPath.replace(/^\/+/, '') : '';
+        const pdfUrl = pdfUrlFromContent
+          || (paperPath ? PAPERS_REPO_RAW + paperPath.split('/').map(encodeURIComponent).join('/') : null)
+          || constructPaperPdfUrl(paperTitle, curriculum, gradeNum || lpGrade, subjectLower || lpSubject);
+
+        return {
+          id: `${topicId}:BOOK_REFERENCE`,
+          topicId,
+          resourceType: 'BOOK_REFERENCE',
+          status: 'READY',
+          sourceTier: 'OFFICIAL_BOOK',
+          source: 'Previous Year Paper',
+          payload: { pdfUrl },
+        };
+      }
+    }
+  } catch (e) {
+    console.error('[resolvePaperResource] error:', e.message);
+  }
+
+  return null;
+}
 
 // ── GET /teacher/syllabus/topic/:topicId/resources ────────────────────────
 // Resolves all 8 resource types for one DB-backed topic — reuses the same
 // resourceResolver.js the CurriculumProvider layer already uses, so this is
 // exactly what a student would see, not a separate parallel read path.
+//
+// PAPER TOPICS: topics with id `papers-N` are Previous Year Papers appended
+// by /current. They have no row in topic_resources, so resolveAllResources()
+// would return COMING_SOON for everything. Here we intercept them and return
+// a BOOK_REFERENCE with the PDF URL from the indian-curriculum-papers repo.
 router.get('/topic/:topicId/resources', async (req, res) => {
   try {
+    const topicId = req.params.topicId;
+    const paperMatch = /^papers-(\d+)$/.exec(topicId);
+
+    if (paperMatch) {
+      const paperIndex = parseInt(paperMatch[1], 10);
+      const { grade, subject, curriculum = 'CBSE' } = req.query;
+
+      // Resolve the paper content from the published learning path.
+      const paperResource = await resolvePaperResource(paperIndex, topicId, grade, subject, curriculum);
+      if (paperResource) {
+        return res.json({ ok: true, topicId, resources: [paperResource] });
+      }
+    }
+
     const { resolveAllResources } = require('../services/curriculum/resourceResolver');
-    const resources = await resolveAllResources({ topicId: req.params.topicId });
-    res.json({ ok: true, topicId: req.params.topicId, resources });
+    const resources = await resolveAllResources({ topicId });
+    res.json({ ok: true, topicId, resources });
   } catch (err) {
     console.error('[syllabus/topic/resources] error:', err.message);
     res.status(500).json({ error: 'Could not resolve topic resources.' });
@@ -378,3 +563,4 @@ router.get('/topic-by-name/resources', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.resolvePaperResource = resolvePaperResource;
