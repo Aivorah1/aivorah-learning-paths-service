@@ -116,12 +116,14 @@ async function resolveResourcesByTopicName({ curriculum, grade, subject, topic }
     content = null; // Qdrant hiccup — degrade to placeholders, never a 500.
   }
   if (!content) return RESOURCE_TYPES.map(placeholder);
+  // ICSE lessons come from study material mapped to the syllabus, not an official book.
+  const textTier = content.mapped ? 'MAPPED_OER' : 'OFFICIAL_BOOK';
 
   return RESOURCE_TYPES.map((resourceType) => {
     if (resourceType === 'AI_EXPLANATION') {
       return {
         id: `${idBase}:AI_EXPLANATION`, topicId: idBase, resourceType,
-        status: 'READY', sourceTier: 'OFFICIAL_BOOK', source: content.sourceReference || 'NCERT textbook',
+        status: 'READY', sourceTier: textTier, source: content.sourceReference || 'NCERT textbook',
         // pdfFile lets the frontend's BookPane render the real textbook next
         // to this simplified explanation (useDbTopic.ts reads payload.pdfFile
         // the same way for both the DB-id and byName resolution paths).

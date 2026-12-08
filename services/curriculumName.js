@@ -23,4 +23,7 @@ function normalizeCurriculumParams(req, _res, next) {
   next();
 }
 
-module.exports = { normalizeCurriculum, isCbse, toQdrantCurriculum, normalizeCurriculumParams };
+// ICSE: no textbook here, so its lessons come from study material linked to the syllabus (services/qdrant.js).
+const isLessonBoard = (curriculum) => /^icse$/i.test(String(curriculum || '').trim());
+
+module.exports = { normalizeCurriculum, isCbse, toQdrantCurriculum, normalizeCurriculumParams, isLessonBoard };

@@ -454,9 +454,12 @@ router.get('/topic-by-name/resources', async (req, res) => {
     let explanation = resources.find((r) => r.resourceType === 'AI_EXPLANATION');
 
     let bookSection = null;
+    // ICSE lessons come from ICSE material only — never a CBSE book section that shares the topic's name.
+    const { isLessonBoard } = require('../services/curriculumName');
+    const board = isLessonBoard(curriculum);
     try {
       const { sectionByTitle } = require('../services/curriculum/bookSections');
-      bookSection = await sectionByTitle(grade, subject, topic);
+      if (!board) bookSection = await sectionByTitle(grade, subject, topic);
     } catch (e) {
       console.error('[syllabus/topic-by-name/resources] book section error:', e.message);
     }
@@ -542,7 +545,7 @@ router.get('/topic-by-name/resources', async (req, res) => {
     }
 
     // Maths AI Tutor: a topic without its own tutor gets its unit's best-matching section tutor.
-    if (explanation && explanation.payload && /math/i.test(subject) && !explanation.payload.mathTutor) {
+    if (!board && explanation && explanation.payload && /math/i.test(subject) && !explanation.payload.mathTutor) {
       try {
         const { mathTutorForTopic } = require('../services/curriculum/mathTutorSections');
         const tutor = await mathTutorForTopic(explanation.payload.pdfFile, topic);

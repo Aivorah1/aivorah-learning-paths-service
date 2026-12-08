@@ -20,6 +20,30 @@ describe('resolveTopicContent', () => {
     expect(mockScroll).not.toHaveBeenCalled();
   });
 
+  test('ICSE: reads the study material linked to the official topic, never a CBSE book', async () => {
+    mockScroll.mockResolvedValueOnce({
+      points: [
+        { payload: { content_type: 'explanation', source_id: 'icse-c9-bio-0012', text: 'Plant tissues are…' } },
+        { payload: { content_type: 'explanation', source_id: 'icse-c9-bio-0002', text: 'A tissue is a group of cells…' } },
+      ],
+      next_page_offset: null,
+    });
+    const result = await resolveTopicContent('ICSE', 'Grade 9', 'Biology', 'Tissues: Types of plant and animal tissues.');
+    const [collection, req] = mockScroll.mock.calls[0];
+    expect(collection).toBe('ai_mentor_content');
+    expect(req.filter.must).toEqual([
+      { key: 'curriculum', match: { value: 'ICSE' } },
+      { key: 'grade', match: { value: 'Grade 9' } },
+      { key: 'lesson_keys', match: { value: 'Biology|Tissues: Types of plant and animal tissues.' } },
+    ]);
+    expect(result).toMatchObject({ intro: 'A tissue is a group of cells…', body: ['Plant tissues are…'], pdfFile: null, mapped: true });
+  });
+
+  test('ICSE: a topic with no linked material -> null (stays Coming soon)', async () => {
+    mockScroll.mockResolvedValueOnce({ points: [], next_page_offset: null });
+    expect(await resolveTopicContent('ICSE', 'Grade 9', 'Biology', 'Fertilisation.')).toBeNull();
+  });
+
   test('no matching points -> null', async () => {
     mockScroll.mockResolvedValueOnce({ points: [], next_page_offset: null });
     const result = await resolveTopicContent('NCERT', 'Grade 9', 'English', 'Ability Beyond Disability');
