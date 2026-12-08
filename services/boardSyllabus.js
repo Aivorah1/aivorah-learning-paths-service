@@ -19,7 +19,7 @@
  * topic is returned with comingSoon: true — students can browse the syllabus,
  * and opening a topic shows "Coming soon" instead of a lesson.
  */
-const { scrollAll, IB_COLLECTION, NCERT_COLLECTION } = require('./qdrant');
+const { scrollAll, boardLessonTopics, IB_COLLECTION, NCERT_COLLECTION } = require('./qdrant');
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const ROMAN_TO_NUM = Object.fromEntries(ROMAN.map((r, i) => [r, i]).filter(([r]) => r));
@@ -317,6 +317,9 @@ async function listBoardSubjects(curriculum, grade) {
     }));
 }
 
+// An ICSE topic with linked study material opens as a lesson (by name, like a Qdrant-only CBSE topic).
+const lessonTopic = (id, name) => ({ id, name, kind: 'qdrant', page: '', comingSoon: false });
+
 /** Chapter → topic tree for one subject — same unit shape as listSyllabus(). */
 async function listBoardSyllabus(curriculum, grade, subject) {
   const official = await officialChapters(curriculum, grade, subject).catch(() => []);
@@ -324,15 +327,23 @@ async function listBoardSyllabus(curriculum, grade, subject) {
   if (chapters.length) {
     // A chapter whose syllabus lists no topics (e.g. CISCE Classes I–VIII) is
     // shown as one topic of the same name; a pending chapter is hidden by the app.
-    return chapters.map((ch, i) => ({
-      unitNo: ch.unitNo,
-      title: ch.title,
-      topics: ch.topics.length
-        ? ch.topics.map((t) => comingSoonTopic(t.id, t.name))
-        : [comingSoonTopic(`board:${curriculum}:${grade}:${subject}:${i + 1}`, ch.title)],
-      comingSoon: true,
-      pending: false,
-    }));
+    const shaped = chapters.map((ch, i) => (ch.topics.length
+      ? ch.topics
+      : [{ id: `board:${curriculum}:${grade}:${subject}:${i + 1}`, name: ch.title }]));
+    let withLessons = new Set();
+    try {
+      withLessons = await boardLessonTopics(curriculum, grade, subject, shaped.flat().map((t) => t.name));
+    } catch { /* Qdrant down: the outline still shows, every topic "Coming soon" */ }
+    return chapters.map((ch, i) => {
+      const topics = shaped[i].map((t) => (withLessons.has(t.name) ? lessonTopic(t.id, t.name) : comingSoonTopic(t.id, t.name)));
+      return {
+        unitNo: ch.unitNo,
+        title: ch.title,
+        topics,
+        comingSoon: topics.every((t) => t.comingSoon),
+        pending: false,
+      };
+    });
   }
   // No outline in the DB: group the Qdrant topics by their unit label.
   const points = await qdrantTopics(curriculum, grade, subject).catch(() => []);

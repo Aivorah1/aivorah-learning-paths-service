@@ -372,6 +372,8 @@ async function getOrGenerateEnrichment({ curriculum, grade, subject, topic }) {
       curriculum, grade, subject, topic, contentType,
       chapterPdf: retrieved.pdfFile,
       primaryText, contextText,
+      // ICSE study material: the lesson must not name the book it came from.
+      ...(retrieved.neutralSource ? { neutralSource: true } : {}),
     });
 
     if (!generated.ok) {

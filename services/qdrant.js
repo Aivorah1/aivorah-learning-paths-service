@@ -308,8 +308,55 @@ async function topicsByPdfFile(curriculum, grade, subject) {
  * Returns null if nothing matches (caller treats that as "not found", same
  * as an unresolved topicId — never fabricates content).
  */
+// ── ICSE lesson material ─────────────────────────────────────────────────
+// ICSE has no textbook here, so its study material (ai_mentor_content,
+// curriculum "ICSE", grade "Grade N") is linked to the official CISCE topics
+// the Learning Path lists: each chunk's `lesson_keys` holds the
+// "<Subject>|<Topic>" pairs it teaches (tagged at load time by embedding
+// similarity, icse-class6-datasets/curriculum). A topic with no tagged
+// chunk stays "Coming soon".
+const { isLessonBoard } = require('./curriculumName');
+const lessonKey = (subject, topic) => `${String(subject).trim()}|${String(topic).trim()}`;
+const lessonFilter = (grade, extra) => ({
+  must: [{ key: 'curriculum', match: { value: 'ICSE' } }, { key: 'grade', match: { value: normaliseGrade(grade) } }, ...extra],
+});
+const chunkTextOf = (payload) => (typeof payload.text === 'string' && payload.text.trim())
+  || (typeof payload.content === 'string' && payload.content.trim()) || '';
+
+// Which of these topics have lesson material → Set of topic names.
+async function boardLessonTopics(curriculum, grade, subject, topics) {
+  const names = [...new Set((topics || []).filter(Boolean))];
+  if (!isLessonBoard(curriculum) || !subject || !names.length) return new Set();
+  const wanted = new Map(names.map((t) => [lessonKey(subject, t), t]));
+  const found = new Set();
+  let offset;
+  do {
+    const res = await client.scroll(IB_COLLECTION, {
+      limit: 1000, offset, with_payload: ['lesson_keys'], with_vector: false,
+      filter: lessonFilter(grade, [{ key: 'lesson_keys', match: { any: [...wanted.keys()] } }]),
+    });
+    for (const p of res.points) for (const k of p.payload?.lesson_keys || []) if (wanted.has(k)) found.add(wanted.get(k));
+    offset = res.next_page_offset;
+  } while (offset && found.size < wanted.size);
+  return found;
+}
+
+// The chunks tagged for one topic, in reading order.
+async function boardLessonPoints(grade, subject, topic) {
+  const points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [{ key: 'lesson_keys', match: { value: lessonKey(subject, topic) } }]));
+  return points
+    .filter((p) => p.payload.content_type !== 'image' && chunkTextOf(p.payload))
+    .sort((a, b) => String(a.payload.source_id || '').localeCompare(String(b.payload.source_id || ''), undefined, { numeric: true }));
+}
+
 async function resolveTopicContent(curriculum, grade, subject, topic) {
   if (!curriculum || !grade || !subject || !topic) return null;
+  if (isLessonBoard(curriculum)) {
+    const points = await boardLessonPoints(grade, subject, topic);
+    if (!points.length) return null;
+    const texts = points.map((p) => chunkTextOf(p.payload));
+    return { intro: texts[0], body: texts.slice(1), sourceReference: `${curriculum} study material`, pdfFile: null, images: [], mapped: true };
+  }
   const qCurriculum = toQdrantCurriculum(curriculum);
   const qGrade = Number(String(grade).match(/(\d+)/)?.[1]) || grade;
   const points = await scrollAll(NCERT_COLLECTION, {
@@ -376,6 +423,18 @@ async function resolveTopicContent(curriculum, grade, subject, topic) {
  */
 async function resolveTopicWithContext(curriculum, grade, subject, topic, { contextWindow = 2 } = {}) {
   if (!curriculum || !grade || !subject || !topic) return null;
+  if (isLessonBoard(curriculum)) {
+    const points = await boardLessonPoints(grade, subject, topic);
+    if (!points.length) return null;
+    return {
+      primary: points.map((p) => ({ id: p.id, text: chunkTextOf(p.payload), chunkIndex: p.payload.chunk_index })),
+      context: [],
+      sourceReference: `${curriculum} study material`,
+      pdfFile: null,
+      images: [],
+      neutralSource: true,
+    };
+  }
   const qCurriculum = toQdrantCurriculum(curriculum);
   const qGrade = Number(String(grade).match(/(\d+)/)?.[1]) || grade;
 
@@ -521,4 +580,4 @@ async function saveSchoolQuiz(quizId, vector, payload) {
     wait: true,
   });
 }
-module.exports = { saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };
+module.exports = { saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, boardLessonTopics, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };
