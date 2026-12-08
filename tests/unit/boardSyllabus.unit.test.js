@@ -192,7 +192,7 @@ describe('listBoardSyllabus', () => {
     expect(units).toHaveLength(1);
   });
 
-  test('ICSE: a topic with linked study material opens as a lesson; the rest stay Coming soon', async () => {
+  test('ICSE: every syllabus topic opens as a lesson by name; Cambridge stays Coming soon', async () => {
     mockDb.syllabus_chapters = [
       { id: 'c1', curriculum: 'ICSE', grade: 'Class VII', subject: 'Biology', unit_no: 1, title: 'Cells', school_id: null },
       { id: 'c2', curriculum: 'ICSE', grade: 'Class VII', subject: 'Biology', unit_no: 2, title: 'Plants', school_id: null },
@@ -200,38 +200,20 @@ describe('listBoardSyllabus', () => {
     mockDb.syllabus_topics = [
       { id: 't1', chapter_id: 'c1', topic_order: 0, name: 'Cell Structure' },
       { id: 't2', chapter_id: 'c1', topic_order: 1, name: 'Tissues' },
-      { id: 't3', chapter_id: 'c2', topic_order: 0, name: 'Photosynthesis' },
     ];
-    mockScroll.mockResolvedValueOnce({ points: [{ payload: { lesson_keys: ['Biology|Cell Structure', 'Physics|Force'] } }], next_page_offset: null });
     const units = await listBoardSyllabus('ICSE', 'Grade 7', 'Biology');
-
-    const [collection, req] = mockScroll.mock.calls[0];
-    expect(collection).toBe('ai_mentor_content');
-    expect(req.filter.must).toEqual(expect.arrayContaining([
-      { key: 'curriculum', match: { value: 'ICSE' } },
-      { key: 'grade', match: { value: 'Grade 7' } },
-      { key: 'lesson_keys', match: { any: ['Biology|Cell Structure', 'Biology|Tissues', 'Biology|Photosynthesis'] } },
-    ]));
     expect(units[0].topics).toEqual([
       { id: 't1', name: 'Cell Structure', kind: 'qdrant', page: '', comingSoon: false },
-      { id: 't2', name: 'Tissues', kind: 'coming_soon', page: '', comingSoon: true },
+      { id: 't2', name: 'Tissues', kind: 'qdrant', page: '', comingSoon: false },
     ]);
     expect(units[0].comingSoon).toBe(false);
-    expect(units[1].comingSoon).toBe(true);
-  });
+    // A chapter with no listed topics opens as one topic of the same name.
+    expect(units[1]).toMatchObject({ title: 'Plants', comingSoon: false, topics: [expect.objectContaining({ name: 'Plants', kind: 'qdrant', comingSoon: false })] });
+    expect(mockScroll).not.toHaveBeenCalled(); // the outline needs no Qdrant lookup
 
-  test('ICSE: Qdrant down -> the outline still shows, every topic Coming soon', async () => {
-    mockDb.syllabus_chapters = [{ id: 'c1', curriculum: 'ICSE', grade: 'Class VII', subject: 'Biology', unit_no: 1, title: 'Cells', school_id: null }];
-    mockScroll.mockRejectedValueOnce(new Error('qdrant down'));
-    const units = await listBoardSyllabus('ICSE', 'Grade 7', 'Biology');
-    expect(units[0]).toMatchObject({ title: 'Cells', comingSoon: true });
-    expect(units[0].topics[0].comingSoon).toBe(true);
-  });
-
-  test('Cambridge never looks up ICSE lesson material', async () => {
-    mockDb.syllabus_chapters = [{ id: 'c1', curriculum: 'Cambridge', grade: 'IGCSE Year 10', subject: 'Physics', unit_no: 1, title: 'Motion', school_id: null }];
-    await listBoardSyllabus('Cambridge', 'Grade 10', 'Physics');
-    expect(mockScroll.mock.calls.some(([, req]) => JSON.stringify(req.filter).includes('lesson_keys'))).toBe(false);
+    mockDb.syllabus_chapters = [{ id: 'c9', curriculum: 'Cambridge', grade: 'IGCSE Year 10', subject: 'Physics', unit_no: 1, title: 'Motion', school_id: null }];
+    const cambridge = await listBoardSyllabus('Cambridge', 'Grade 10', 'Physics');
+    expect(cambridge[0]).toMatchObject({ comingSoon: true, topics: [expect.objectContaining({ comingSoon: true })] });
   });
 
   test('no outline: Qdrant topics grouped into a browsable chapter, Coming soon', async () => {

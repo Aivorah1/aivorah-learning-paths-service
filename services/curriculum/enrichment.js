@@ -13,7 +13,7 @@
 // aivorah-assignments-service/routes/assignments.js) — there is no shared
 // LLM-provider abstraction in this stack to plug into instead.
 const supabase = require('../supabase');
-const { normalizeCurriculum } = require('../curriculumName');
+const { normalizeCurriculum, isLessonBoard } = require('../curriculumName');
 const { validateEnrichment } = require('./blockSchema');
 const { gradeCalibrationNote } = require('./gradeCalibration');
 const { callWithFallback } = require('../llm/fallback');
@@ -362,7 +362,10 @@ async function getOrGenerateEnrichment({ curriculum, grade, subject, topic }) {
   try {
     const { resolveTopicWithContext } = require('../qdrant');
     const retrieved = await resolveTopicWithContext(curriculum, grade, subject, topic);
-    if (!retrieved || !retrieved.primary.length) return null;
+    if (!retrieved || !retrieved.primary.length) {
+      // ICSE topics our study material doesn't cover (e.g. a set poem): the model teaches from its own knowledge.
+      return isLessonBoard(curriculum) ? await knowledgeLesson({ curriculum, grade, subject, topic }) : null;
+    }
 
     const contentType = classifyContentType(subject);
     const primaryText = retrieved.primary.map((c) => c.text).join('\n\n');
@@ -393,6 +396,26 @@ async function getOrGenerateEnrichment({ curriculum, grade, subject, topic }) {
     console.error('[enrichment] getOrGenerateEnrichment failed:', e.message);
     return null;
   }
+}
+
+// A lesson written from the model's own knowledge of the topic, cached like a grounded one.
+async function knowledgeLesson({ curriculum, grade, subject, topic }) {
+  const contentType = classifyContentType(subject);
+  const gradeNo = String(grade).match(/(\d+)/)?.[1] || grade;
+  const generated = await generateStructuredContent({
+    mode: 'knowledge', curriculum, grade: gradeNo, subject,
+    chapterTitle: topic, chapterMatched: false, topic, contentType, neutralSource: true,
+  });
+  if (!generated.ok) {
+    console.error('[enrichment] knowledge lesson failed:', generated.reason, generated.errors || '');
+    return null;
+  }
+  await persistEnrichment({
+    curriculum, grade, subject, topic, contentType,
+    whatYoullLearn: generated.whatYoullLearn, blocks: generated.blocks,
+    sourceChunkIds: [], sourceReference: 'model knowledge',
+  });
+  return { whatYoullLearn: generated.whatYoullLearn, blocks: generated.blocks, contentType, cached: false };
 }
 
 module.exports = { getOrGenerateEnrichment, getCachedEnrichment, classifyContentType, generateStructuredContent, buildPrompt, checkRecipe };

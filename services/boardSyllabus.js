@@ -19,7 +19,8 @@
  * topic is returned with comingSoon: true — students can browse the syllabus,
  * and opening a topic shows "Coming soon" instead of a lesson.
  */
-const { scrollAll, boardLessonTopics, IB_COLLECTION, NCERT_COLLECTION } = require('./qdrant');
+const { scrollAll, IB_COLLECTION, NCERT_COLLECTION } = require('./qdrant');
+const { isLessonBoard } = require('./curriculumName');
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const ROMAN_TO_NUM = Object.fromEntries(ROMAN.map((r, i) => [r, i]).filter(([r]) => r));
@@ -317,7 +318,8 @@ async function listBoardSubjects(curriculum, grade) {
     }));
 }
 
-// An ICSE topic with linked study material opens as a lesson (by name, like a Qdrant-only CBSE topic).
+// Every ICSE topic opens as a lesson (by name, like a Qdrant-only CBSE topic): taught from the ICSE
+// study material linked to it, or from the model's own knowledge where none is (routes/syllabus.js).
 const lessonTopic = (id, name) => ({ id, name, kind: 'qdrant', page: '', comingSoon: false });
 
 /** Chapter → topic tree for one subject — same unit shape as listSyllabus(). */
@@ -330,12 +332,9 @@ async function listBoardSyllabus(curriculum, grade, subject) {
     const shaped = chapters.map((ch, i) => (ch.topics.length
       ? ch.topics
       : [{ id: `board:${curriculum}:${grade}:${subject}:${i + 1}`, name: ch.title }]));
-    let withLessons = new Set();
-    try {
-      withLessons = await boardLessonTopics(curriculum, grade, subject, shaped.flat().map((t) => t.name));
-    } catch { /* Qdrant down: the outline still shows, every topic "Coming soon" */ }
+    const opens = isLessonBoard(curriculum);
     return chapters.map((ch, i) => {
-      const topics = shaped[i].map((t) => (withLessons.has(t.name) ? lessonTopic(t.id, t.name) : comingSoonTopic(t.id, t.name)));
+      const topics = shaped[i].map((t) => (opens ? lessonTopic(t.id, t.name) : comingSoonTopic(t.id, t.name)));
       return {
         unitNo: ch.unitNo,
         title: ch.title,
