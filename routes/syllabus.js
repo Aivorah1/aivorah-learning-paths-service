@@ -486,6 +486,14 @@ router.get('/topic-by-name/resources', async (req, res) => {
       }
     }
 
+    // ICSE topic our study material doesn't cover: the AI writes the lesson from its own knowledge.
+    // It is READY only once that lesson exists; until then it stays Coming soon (generation keeps going in the background).
+    let knowledgeOnly = false;
+    if (board && explanation && explanation.status !== 'READY') {
+      knowledgeOnly = true;
+      Object.assign(explanation, { status: 'READY', sourceTier: 'ORIGINAL_AI', source: 'AI lesson', payload: { intro: '', body: [] } });
+    }
+
     if (explanation && explanation.status === 'READY') {
       try {
         const { getOrGenerateEnrichment, getCachedEnrichment } = require('../services/curriculum/enrichment');
@@ -513,6 +521,9 @@ router.get('/topic-by-name/resources', async (req, res) => {
       } catch (enrichErr) {
         console.error('[syllabus/topic-by-name/resources] enrichment error:', enrichErr.message);
       }
+    }
+    if (knowledgeOnly && !(Array.isArray(explanation.payload?.blocks) && explanation.payload.blocks.length)) {
+      Object.assign(explanation, { status: 'COMING_SOON', sourceTier: 'PLACEHOLDER', source: null, payload: null });
     }
 
     if (explanation && explanation.payload && unitContent) {

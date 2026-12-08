@@ -314,7 +314,7 @@ async function topicsByPdfFile(curriculum, grade, subject) {
 // the Learning Path lists: each chunk's `lesson_keys` holds the
 // "<Subject>|<Topic>" pairs it teaches (tagged at load time by embedding
 // similarity, icse-class6-datasets/curriculum). A topic with no tagged
-// chunk stays "Coming soon".
+// chunk is taught from the model's own knowledge (enrichment.js).
 const { isLessonBoard } = require('./curriculumName');
 const lessonKey = (subject, topic) => `${String(subject).trim()}|${String(topic).trim()}`;
 const lessonFilter = (grade, extra) => ({
@@ -322,24 +322,6 @@ const lessonFilter = (grade, extra) => ({
 });
 const chunkTextOf = (payload) => (typeof payload.text === 'string' && payload.text.trim())
   || (typeof payload.content === 'string' && payload.content.trim()) || '';
-
-// Which of these topics have lesson material → Set of topic names.
-async function boardLessonTopics(curriculum, grade, subject, topics) {
-  const names = [...new Set((topics || []).filter(Boolean))];
-  if (!isLessonBoard(curriculum) || !subject || !names.length) return new Set();
-  const wanted = new Map(names.map((t) => [lessonKey(subject, t), t]));
-  const found = new Set();
-  let offset;
-  do {
-    const res = await client.scroll(IB_COLLECTION, {
-      limit: 1000, offset, with_payload: ['lesson_keys'], with_vector: false,
-      filter: lessonFilter(grade, [{ key: 'lesson_keys', match: { any: [...wanted.keys()] } }]),
-    });
-    for (const p of res.points) for (const k of p.payload?.lesson_keys || []) if (wanted.has(k)) found.add(wanted.get(k));
-    offset = res.next_page_offset;
-  } while (offset && found.size < wanted.size);
-  return found;
-}
 
 // The chunks tagged for one topic, in reading order.
 async function boardLessonPoints(grade, subject, topic) {
@@ -580,4 +562,4 @@ async function saveSchoolQuiz(quizId, vector, payload) {
     wait: true,
   });
 }
-module.exports = { saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, boardLessonTopics, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };
+module.exports = { saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };

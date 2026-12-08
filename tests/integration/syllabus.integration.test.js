@@ -536,6 +536,33 @@ describe('GET /teacher/syllabus/topic-by-name/resources (Bug #8)', () => {
 
       expect(mockGetOrGenerateEnrichment).not.toHaveBeenCalled();
     });
+
+    test('ICSE topic with no linked material: the AI lesson makes it READY', async () => {
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'COMING_SOON', sourceTier: 'PLACEHOLDER', payload: null },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({ whatYoullLearn: ['The poem'], blocks: [{ type: 'explanation', text: 'Auden wrote…' }], contentType: 'language' });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 9', subject: 'English', topic: 'The Night Mail – W.H. Auden',
+      });
+
+      expect(mockGetOrGenerateEnrichment).toHaveBeenCalledWith({ curriculum: 'ICSE', grade: 'Grade 9', subject: 'English', topic: 'The Night Mail – W.H. Auden' });
+      expect(res.body.resources[0]).toMatchObject({ status: 'READY', sourceTier: 'ORIGINAL_AI', payload: { blocks: [{ type: 'explanation', text: 'Auden wrote…' }] } });
+    });
+
+    test('ICSE topic with no linked material and no AI lesson yet stays Coming soon', async () => {
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'COMING_SOON', sourceTier: 'PLACEHOLDER', payload: null },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce(null);
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 9', subject: 'English', topic: 'The Night Mail – W.H. Auden',
+      });
+
+      expect(res.body.resources[0]).toMatchObject({ status: 'COMING_SOON', payload: null });
+    });
   });
 });
 
