@@ -1,0 +1,88 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 6",
+ "subject": "Hindi",
+ "code": "fhml1",
+ "book": "मल्हार (Malhar)",
+ "imageSubject": "Hindi",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "fhml101.pdf",
+   "title": "मातृभूमि",
+   "bookPath": "grade6/hindi/fhml101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "fhml102.pdf",
+   "title": "गोल",
+   "bookPath": "grade6/hindi/fhml102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "fhml103.pdf",
+   "title": "पहली बूँद",
+   "bookPath": "grade6/hindi/fhml103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "fhml104.pdf",
+   "title": "हार की जीत",
+   "bookPath": "grade6/hindi/fhml104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "fhml105.pdf",
+   "title": "रहीम के दोहे",
+   "bookPath": "grade6/hindi/fhml105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "fhml106.pdf",
+   "title": "मेरी माँ",
+   "bookPath": "grade6/hindi/fhml106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "fhml107.pdf",
+   "title": "जलाते चलो",
+   "bookPath": "grade6/hindi/fhml107.pdf"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "fhml108.pdf",
+   "title": "सत्रिया और बिहू नृत्य",
+   "bookPath": "grade6/hindi/fhml108.pdf"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "fhml109.pdf",
+   "title": "मैया मैं नहिं माखन खायो",
+   "bookPath": "grade6/hindi/fhml109.pdf"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "fhml110.pdf",
+   "title": "परीक्षा",
+   "bookPath": "grade6/hindi/fhml110.pdf"
+  },
+  {
+   "chapter": 11,
+   "pdfFile": "fhml111.pdf",
+   "title": "चेतक की वीरता",
+   "bookPath": "grade6/hindi/fhml111.pdf"
+  },
+  {
+   "chapter": 12,
+   "pdfFile": "fhml112.pdf",
+   "title": "हिंद महासागर में छोटा-सा हिंदुस्तान",
+   "bookPath": "grade6/hindi/fhml112.pdf"
+  },
+  {
+   "chapter": 13,
+   "pdfFile": "fhml113.pdf",
+   "title": "पेड़ की बात",
+   "bookPath": "grade6/hindi/fhml113.pdf"
+  }
+ ]
+}

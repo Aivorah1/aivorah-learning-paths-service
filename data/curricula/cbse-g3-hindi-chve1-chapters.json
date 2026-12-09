@@ -1,0 +1,118 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 3",
+ "subject": "Hindi",
+ "code": "chve1",
+ "book": "वीणा (Veena)",
+ "imageSubject": "Hindi",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "chve101.pdf",
+   "title": "सीखो",
+   "bookPath": "grade3/hindi/chve101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "chve102.pdf",
+   "title": "चींटी",
+   "bookPath": "grade3/hindi/chve102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "chve103.pdf",
+   "title": "कितने पैर?",
+   "bookPath": "grade3/hindi/chve103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "chve104.pdf",
+   "title": "बया हमारी चिड़िया रानी!",
+   "bookPath": "grade3/hindi/chve104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "chve105.pdf",
+   "title": "आम का पेड़",
+   "bookPath": "grade3/hindi/chve105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "chve106.pdf",
+   "title": "बीरबल की खिचड़ी",
+   "bookPath": "grade3/hindi/chve106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "chve107.pdf",
+   "title": "मित्र को पत्र",
+   "bookPath": "grade3/hindi/chve107.pdf"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "chve108.pdf",
+   "title": "चतुर गीदड़",
+   "bookPath": "grade3/hindi/chve108.pdf"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "chve109.pdf",
+   "title": "प्रकृति पर्व — फूलदेई",
+   "bookPath": "grade3/hindi/chve109.pdf"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "chve110.pdf",
+   "title": "रस्साकशी",
+   "bookPath": "grade3/hindi/chve110.pdf"
+  },
+  {
+   "chapter": 11,
+   "pdfFile": "chve111.pdf",
+   "title": "एक जादुई पिटारा",
+   "bookPath": "grade3/hindi/chve111.pdf"
+  },
+  {
+   "chapter": 12,
+   "pdfFile": "chve112.pdf",
+   "title": "अपना-अपना काम",
+   "bookPath": "grade3/hindi/chve112.pdf"
+  },
+  {
+   "chapter": 13,
+   "pdfFile": "chve113.pdf",
+   "title": "पेड़ों की अम्मा ‘तिमक्का’",
+   "bookPath": "grade3/hindi/chve113.pdf"
+  },
+  {
+   "chapter": 14,
+   "pdfFile": "chve114.pdf",
+   "title": "किसान की होशियारी",
+   "bookPath": "grade3/hindi/chve114.pdf"
+  },
+  {
+   "chapter": 15,
+   "pdfFile": "chve115.pdf",
+   "title": "भारत",
+   "bookPath": "grade3/hindi/chve115.pdf"
+  },
+  {
+   "chapter": 16,
+   "pdfFile": "chve116.pdf",
+   "title": "चंद्रयान",
+   "bookPath": "grade3/hindi/chve116.pdf"
+  },
+  {
+   "chapter": 17,
+   "pdfFile": "chve117.pdf",
+   "title": "बोलने वाली माँद",
+   "bookPath": "grade3/hindi/chve117.pdf"
+  },
+  {
+   "chapter": 18,
+   "pdfFile": "chve118.pdf",
+   "title": "हम अनेक किंतु एक",
+   "bookPath": "grade3/hindi/chve118.pdf"
+  }
+ ]
+}

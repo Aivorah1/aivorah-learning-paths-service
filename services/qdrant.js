@@ -52,11 +52,12 @@ function normaliseCurriculumForQdrant(curriculum) {
   return /^ib.?pyp$/i.test(String(curriculum || '').trim()) ? 'IB_PYP' : curriculum;
 }
 
-async function scrollAll(collection, filter) {
+// `payload`: the payload fields to return (all of them when omitted).
+async function scrollAll(collection, filter, payload) {
   const points = [];
   let offset;
   do {
-    const res = await client.scroll(collection, { limit: 250, offset, with_payload: true, with_vector: false, filter });
+    const res = await client.scroll(collection, { limit: 250, offset, with_payload: payload || true, with_vector: false, filter });
     points.push(...res.points);
     offset = res.next_page_offset;
   } while (offset);
@@ -325,7 +326,13 @@ const chunkTextOf = (payload) => (typeof payload.text === 'string' && payload.te
 
 // The chunks tagged for one topic, in reading order.
 async function boardLessonPoints(grade, subject, topic) {
-  const points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [{ key: 'lesson_keys', match: { value: lessonKey(subject, topic) } }]));
+  let points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [{ key: 'lesson_keys', match: { value: lessonKey(subject, topic) } }]));
+  // A topic listed straight from the material (ICSE English/Hindi) is that material's own topic.
+  if (!points.length) {
+    points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [
+      { key: 'subject', match: { value: String(subject).trim() } }, { key: 'topic', match: { value: String(topic).trim() } },
+    ]));
+  }
   return points
     .filter((p) => p.payload.content_type !== 'image' && chunkTextOf(p.payload))
     .sort((a, b) => String(a.payload.source_id || '').localeCompare(String(b.payload.source_id || ''), undefined, { numeric: true }));

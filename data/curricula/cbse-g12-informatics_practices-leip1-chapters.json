@@ -1,0 +1,52 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 12",
+ "subject": "Informatics Practices",
+ "code": "leip1",
+ "book": "Informatics Practices",
+ "imageSubject": "Informatics Practices",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "leip101.pdf",
+   "title": "Querying and SQL Functions",
+   "bookPath": "grade12/informatics_practices/leip101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "leip102.pdf",
+   "title": "Data Handling using Pandas - I",
+   "bookPath": "grade12/informatics_practices/leip102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "leip103.pdf",
+   "title": "Data Handling using Pandas - II",
+   "bookPath": "grade12/informatics_practices/leip103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "leip104.pdf",
+   "title": "Plotting Data using Matplotlib",
+   "bookPath": "grade12/informatics_practices/leip104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "leip105.pdf",
+   "title": "Internet and Web",
+   "bookPath": "grade12/informatics_practices/leip105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "leip106.pdf",
+   "title": "Societal Impacts",
+   "bookPath": "grade12/informatics_practices/leip106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "leip107.pdf",
+   "title": "Project Based Learning",
+   "bookPath": "grade12/informatics_practices/leip107.pdf"
+  }
+ ]
+}

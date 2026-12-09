@@ -1,10 +1,14 @@
 // NCERT publishes the CBSE textbooks — it is not a curriculum. Any incoming
 // "NCERT" (any case/spacing) is CBSE. The Qdrant book collection is the one
 // place that still keys this content "NCERT" (see toQdrantCurriculum).
+// ICSE (Classes 1–10) and ISC (11–12) are both CISCE's board: "ISC"/"CISCE" read the same syllabus as "ICSE".
 function normalizeCurriculum(value) {
   if (value == null) return value;
   const s = String(value).trim();
-  return /^(ncert|cbse)$/i.test(s.replace(/\s+/g, '')) ? 'CBSE' : s;
+  const compact = s.replace(/\s+/g, '');
+  if (/^(ncert|cbse)$/i.test(compact)) return 'CBSE';
+  if (/^(icse|isc|cisce)$/i.test(compact)) return 'ICSE';
+  return s;
 }
 
 function isCbse(value) {
@@ -24,6 +28,6 @@ function normalizeCurriculumParams(req, _res, next) {
 }
 
 // ICSE: no textbook here, so its lessons come from study material linked to the syllabus (services/qdrant.js).
-const isLessonBoard = (curriculum) => /^icse$/i.test(String(curriculum || '').trim());
+const isLessonBoard = (curriculum) => normalizeCurriculum(String(curriculum || '')) === 'ICSE';
 
 module.exports = { normalizeCurriculum, isCbse, toQdrantCurriculum, normalizeCurriculumParams, isLessonBoard };
