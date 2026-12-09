@@ -184,8 +184,9 @@ describe('listBoardSubjects: ICSE English/Hindi beside an official syllabus', ()
     mockScroll.mockResolvedValueOnce({
       points: [
         { payload: { subject: 'Hindi', topic: 'सखी', unit: 'सखी (Sakhi) — कबीरदास', chapter: 1 } },
-        { payload: { subject: 'English', topic: 'Nouns', unit: 'Grammar' } },
-        { payload: { subject: 'Geography', topic: 'Earth', unit: 'Earth' } },
+        { payload: { subject: 'English', topic: 'Nouns', unit: 'Grammar', chapter: 1 } },
+        { payload: { subject: 'Hindi', topic: 'CISCE syllabus', unit: 'CISCE syllabus', chapter: null } },
+        { payload: { subject: 'Geography', topic: 'Earth', unit: 'Earth', chapter: 1 } },
       ],
       next_page_offset: null,
     });
@@ -268,7 +269,12 @@ describe('listBoardSyllabus', () => {
 
   test('ICSE English/Hindi missing from the official syllabus: listed from Qdrant, never from the AI outline', async () => {
     mockDb.syllabus_chapters = [{ id: 'c1', curriculum: 'ICSE', grade: 'Class VI', subject: 'English', unit_no: 1, title: 'AI outline', school_id: null }];
-    mockScroll.mockResolvedValueOnce({ points: [{ payload: { subject: 'English', topic: 'Nouns', unit: 'Grammar: Nouns', chapter: 1 } }], next_page_offset: null });
+    mockScroll.mockResolvedValueOnce({ points: [
+      { payload: { subject: 'English', topic: 'Nouns', unit: 'Grammar: Nouns', chapter: 1 } },
+      // Not lessons: a syllabus-document excerpt and an old unnumbered AI fragment.
+      { payload: { subject: 'English', topic: 'Major Themes', unit: 'CISCE syllabus', chapter: null } },
+      { payload: { subject: 'English', topic: 'Full Stops' } },
+    ], next_page_offset: null });
     const units = await listBoardSyllabus('ICSE', 'Grade 6', 'English');
     expect(units).toEqual([{ unitNo: 1, title: 'Grammar: Nouns', topics: [expect.objectContaining({ name: 'Nouns', comingSoon: false })], comingSoon: false, pending: false }]);
   });

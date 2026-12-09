@@ -277,6 +277,9 @@ async function qdrantTopics(curriculum, grade, subject) {
 // syllabus and lessons come from the ICSE study material in Qdrant instead.
 const ICSE_LANGUAGE = /^(english|hindi)$/i;
 const isIcseLanguage = (curriculum, subject) => boardKind(curriculum) === 'ICSE' && ICSE_LANGUAGE.test(String(subject || '').trim());
+// Only the material's numbered book chapters: syllabus-document excerpts ("CISCE syllabus") and old
+// unnumbered AI fragments are not lessons and would show as junk topics.
+const isBookChapter = (p) => p.chapter != null;
 
 // "Mathematics Grade 3 Topic Map" is a seeding label, not a chapter name.
 function unitTitle(unit) {
@@ -300,7 +303,7 @@ async function listBoardSubjects(curriculum, grade) {
   const officialSubjects = new Set(official.map((c) => c.subject.trim().toLowerCase()));
   const chapters = [...official, ...aiChapters.filter(notOfficial)];
   const points = aiPoints.filter((p) => notOfficial()
-    || (isIcseLanguage(curriculum, p.subject) && !officialSubjects.has(p.subject.trim().toLowerCase())));
+    || (isIcseLanguage(curriculum, p.subject) && isBookChapter(p) && !officialSubjects.has(p.subject.trim().toLowerCase())));
   const bySubject = new Map();
   const entry = (subject) => {
     const key = subject.trim().toLowerCase();
@@ -358,7 +361,7 @@ async function listBoardSyllabus(curriculum, grade, subject) {
     });
   }
   // No outline in the DB: group the Qdrant topics by their unit label, in chapter order.
-  const points = await qdrantTopics(curriculum, grade, subject).catch(() => []);
+  const points = (await qdrantTopics(curriculum, grade, subject).catch(() => [])).filter((p) => !fromQdrant || isBookChapter(p));
   const opens = isLessonBoard(curriculum);
   const byUnit = new Map();
   for (const p of points) {
