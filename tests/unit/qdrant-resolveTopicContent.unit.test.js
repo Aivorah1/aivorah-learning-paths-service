@@ -67,6 +67,15 @@ describe('resolveTopicContent', () => {
     expect(result).toMatchObject({ intro: 'Living things grow and breathe.', body: ['Plants make their own food.'], mapped: true });
   });
 
+  test('ICSE: the retrieval label on each chunk is not shown in the lesson', async () => {
+    mockScroll.mockResolvedValueOnce({ points: [
+      { payload: { content_type: 'overview', source_id: 'e-1', text: 'English — Class 1 (ICSE) — Chapter 1: The Alphabet and Phonics\nCapital and small letters A–Z.' } },
+      { payload: { content_type: 'definition', source_id: 'e-2', text: 'English — Class 1 (ICSE) — Chapter 1: The Alphabet and Phonics\nAlphabet: The 26 letters.' } },
+    ], next_page_offset: null });
+    const result = await resolveTopicContent('ICSE', 'Grade 1', 'English', 'The Alphabet and Phonics');
+    expect(result).toMatchObject({ intro: 'Capital and small letters A–Z.', body: ['Alphabet: The 26 letters.'] });
+  });
+
   test('ICSE: a subject with no book is looked up under its own name', async () => {
     mockScroll.mockResolvedValueOnce({ points: [], next_page_offset: null }).mockResolvedValueOnce({ points: [], next_page_offset: null });
     await resolveTopicContent('ICSE', 'Grade 9', 'Cookery', 'Food Groups');

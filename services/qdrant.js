@@ -323,6 +323,10 @@ const lessonFilter = (grade, extra) => ({
 });
 const chunkTextOf = (payload) => (typeof payload.text === 'string' && payload.text.trim())
   || (typeof payload.content === 'string' && payload.content.trim()) || '';
+// Every ICSE study-material chunk starts with a retrieval label ("English — Class 1 (ICSE) —
+// Chapter 1: The Alphabet and Phonics"); a student reading the lesson should not see it on each paragraph.
+const CHUNK_LABEL = /^[^\n]{1,80} — Class \d{1,2} \((?:ICSE|ISC)\) — Chapter \d{1,2}: [^\n]*\n/;
+const lessonTextOf = (payload) => chunkTextOf(payload).replace(CHUNK_LABEL, '').trim();
 
 // The chunks tagged for one topic, in reading order.
 async function boardLessonPoints(grade, subject, topic) {
@@ -347,7 +351,7 @@ async function resolveTopicContent(curriculum, grade, subject, topic) {
   if (isLessonBoard(curriculum)) {
     const points = await boardLessonPoints(grade, subject, topic);
     if (!points.length) return null;
-    const texts = points.map((p) => chunkTextOf(p.payload));
+    const texts = points.map((p) => lessonTextOf(p.payload));
     return { intro: texts[0], body: texts.slice(1), sourceReference: `${curriculum} study material`, pdfFile: null, images: [], mapped: true };
   }
   const qCurriculum = toQdrantCurriculum(curriculum);
@@ -420,7 +424,7 @@ async function resolveTopicWithContext(curriculum, grade, subject, topic, { cont
     const points = await boardLessonPoints(grade, subject, topic);
     if (!points.length) return null;
     return {
-      primary: points.map((p) => ({ id: p.id, text: chunkTextOf(p.payload), chunkIndex: p.payload.chunk_index })),
+      primary: points.map((p) => ({ id: p.id, text: lessonTextOf(p.payload), chunkIndex: p.payload.chunk_index })),
       context: [],
       sourceReference: `${curriculum} study material`,
       pdfFile: null,
