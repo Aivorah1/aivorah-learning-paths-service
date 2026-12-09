@@ -327,15 +327,19 @@ const chunkTextOf = (payload) => (typeof payload.text === 'string' && payload.te
 // The chunks tagged for one topic, in reading order.
 async function boardLessonPoints(grade, subject, topic) {
   let points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [{ key: 'lesson_keys', match: { value: lessonKey(subject, topic) } }]));
-  // A topic listed straight from the material (ICSE English/Hindi) is that material's own topic.
+  // A book topic (data/icse-books.json) is its material's own topic, stored under the material's
+  // subject name ("EVS" for the app's "Environmental Studies").
   if (!points.length) {
+    const { icseBook } = require('./icseBooks');
+    const material = icseBook(grade, subject)?.material || [String(subject).trim()];
     points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [
-      { key: 'subject', match: { value: String(subject).trim() } }, { key: 'topic', match: { value: String(topic).trim() } },
+      { key: 'subject', match: { any: material } }, { key: 'topic', match: { value: String(topic).trim() } },
     ]));
   }
-  return points
-    .filter((p) => p.payload.content_type !== 'image' && chunkTextOf(p.payload))
-    .sort((a, b) => String(a.payload.source_id || '').localeCompare(String(b.payload.source_id || ''), undefined, { numeric: true }));
+  const teach = points.filter((p) => p.payload.content_type !== 'image' && chunkTextOf(p.payload));
+  // Exercises are practice, not the lesson — unless they are all the topic has.
+  const lesson = teach.some((p) => p.payload.content_type !== 'exercise') ? teach.filter((p) => p.payload.content_type !== 'exercise') : teach;
+  return lesson.sort((a, b) => String(a.payload.source_id || '').localeCompare(String(b.payload.source_id || ''), undefined, { numeric: true }));
 }
 
 async function resolveTopicContent(curriculum, grade, subject, topic) {

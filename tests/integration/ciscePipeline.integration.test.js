@@ -14,6 +14,8 @@ jest.setTimeout(30000);
 
 const mockState = { db: null, qdrant: null };
 jest.mock('../../services/supabase', () => new Proxy({}, { get: (_t, k) => mockState.db[k] }));
+// The ICSE book chapters (data/icse-books.json) are not part of this pipeline: the outline path alone is under test.
+jest.mock('../../services/icseBooks', () => ({ icseBooks: () => ({}), icseBook: () => null }));
 jest.mock('@qdrant/js-client-rest', () => ({
   QdrantClient: jest.fn().mockImplementation(() => ({
     scroll: async (collection, { filter }) => {
@@ -161,7 +163,7 @@ test('real run on Dev: only cisce_* tables and the cisce collection are written;
   expect(cell('Preschool', 'All subjects').status).toBe('AWAITING_SOURCE');
   expect(mockState.db.tables.cisce_coverage.length).toBe(r.coverage.rows.length);
 
-  // The student Learning Path for ICSE is unchanged and still Coming soon.
+  // The student Learning Path's outline subjects are unchanged and still Coming soon.
   const ladderAfter = await listBoardSubjects('ICSE', 'Grade 1');
   expect(ladderAfter).toEqual(ladderBefore);
   expect(ladderAfter.every((s) => s.comingSoon)).toBe(true);

@@ -8,6 +8,11 @@ jest.mock('@qdrant/js-client-rest', () => ({
   QdrantClient: jest.fn().mockImplementation(() => ({ scroll: (...args) => mockScroll(...args) })),
 }));
 
+jest.mock('../../services/icseBooks', () => ({
+  icseBook: (grade, subject) => (/environmental studies/i.test(subject) ? { subject: 'Environmental Studies', material: ['EVS'], chapters: [] } : null),
+  icseBooks: () => ({}),
+}));
+
 const { resolveTopicContent, toQdrantCurriculum } = require('../../services/qdrant');
 
 beforeEach(() => {
@@ -44,18 +49,28 @@ describe('resolveTopicContent', () => {
     expect(await resolveTopicContent('ICSE', 'Grade 9', 'Biology', 'Fertilisation.')).toBeNull();
   });
 
-  test('ICSE: a topic listed straight from the material (English/Hindi) is read by its own subject and topic', async () => {
+  test('ICSE: a book topic is read from its material subject; exercises stay out of the lesson', async () => {
     mockScroll
       .mockResolvedValueOnce({ points: [], next_page_offset: null })
-      .mockResolvedValueOnce({ points: [{ payload: { content_type: 'explanation', source_id: 'e-1', text: 'A noun names a person, place or thing.' } }], next_page_offset: null });
-    const result = await resolveTopicContent('ICSE', 'Grade 3', 'English', 'Nouns');
+      .mockResolvedValueOnce({ points: [
+        { payload: { content_type: 'exercise', source_id: 'e-3', text: 'Q1. Name two living things.' } },
+        { payload: { content_type: 'explanation', source_id: 'e-2', text: 'Plants make their own food.' } },
+        { payload: { content_type: 'overview', source_id: 'e-1', text: 'Living things grow and breathe.' } },
+      ], next_page_offset: null });
+    const result = await resolveTopicContent('ICSE', 'Grade 1', 'Environmental Studies', 'Living Things');
     expect(mockScroll.mock.calls[1][1].filter.must).toEqual([
       { key: 'curriculum', match: { value: 'ICSE' } },
-      { key: 'grade', match: { value: 'Grade 3' } },
-      { key: 'subject', match: { value: 'English' } },
-      { key: 'topic', match: { value: 'Nouns' } },
+      { key: 'grade', match: { value: 'Grade 1' } },
+      { key: 'subject', match: { any: ['EVS'] } },
+      { key: 'topic', match: { value: 'Living Things' } },
     ]);
-    expect(result).toMatchObject({ intro: 'A noun names a person, place or thing.', mapped: true });
+    expect(result).toMatchObject({ intro: 'Living things grow and breathe.', body: ['Plants make their own food.'], mapped: true });
+  });
+
+  test('ICSE: a subject with no book is looked up under its own name', async () => {
+    mockScroll.mockResolvedValueOnce({ points: [], next_page_offset: null }).mockResolvedValueOnce({ points: [], next_page_offset: null });
+    await resolveTopicContent('ICSE', 'Grade 9', 'Cookery', 'Food Groups');
+    expect(mockScroll.mock.calls[1][1].filter.must[2]).toEqual({ key: 'subject', match: { any: ['Cookery'] } });
   });
 
   test('no matching points -> null', async () => {
