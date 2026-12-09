@@ -590,4 +590,4 @@ async function saveSchoolQuiz(quizId, vector, payload) {
     wait: true,
   });
 }
-module.exports = { saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, boardChapterMaterial, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };
+module.exports = { client, saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, boardChapterMaterial, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };

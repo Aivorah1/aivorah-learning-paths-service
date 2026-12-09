@@ -48,6 +48,8 @@ beforeEach(() => {
     { pdf_file: 'jesc102.pdf', curriculum: 'CBSE', grade: 10, subject: 'Science', book_code: 'jesc1', chapter_no: 2, chapter_title: 'Acids', sections: SECTIONS, question_count: 3, status: 'needs_review' },
   ];
   mockDb.answers = [];
+  mockDb.practice = {};
+  deps.practice = { getPractice: jest.fn(async (pdf) => mockClone(mockDb.practice[String(pdf).toLowerCase()] || null)) };
   deps.checkAnswer = jest.fn(async () => ({ verdict: 'correct', feedback: 'Yes! Cleaning removes the oxide layer.' }));
 });
 
@@ -57,7 +59,8 @@ describe('GET /chapter-exercises/:pdfFile', () => {
     expect(r.status).toBe(200);
     expect(r.body).toEqual({
       pdfFile: 'jesc101.pdf', curriculum: 'CBSE', grade: 10, subject: 'Science', chapterNo: 1,
-      chapterTitle: 'Chemical Reactions and Equations', pageFrom: 14, pageTo: 15, sections: SECTIONS, answers: {},
+      chapterTitle: 'Chemical Reactions and Equations', pageFrom: 14, pageTo: 15, sections: SECTIONS,
+      illustrations: [], faqs: [], rubric: null, answers: {},
     });
   });
 
@@ -66,6 +69,43 @@ describe('GET /chapter-exercises/:pdfFile', () => {
     expect((await request(app).get('/chapter-exercises/zzzz101.pdf').set(as(DEMO))).status).toBe(404);
     expect((await request(app).get('/chapter-exercises/..%2Fsecret').set(as(DEMO))).status).toBe(400);
     expect((await request(app).get('/chapter-exercises/jesc101.pdf')).status).toBe(401);
+  });
+});
+
+describe('chapter practice from the RAG (question bank, illustrations, FAQs, rubric)', () => {
+  const ICSE = 'icse-9-biology-02.pdf';
+  const RAG = {
+    chapter: { pdf_file: ICSE, curriculum: 'ICSE', grade: 9, subject: 'Biology', chapter_no: 2, chapter_title: 'Basic Biology (Cell and Tissues)', page_from: null, page_to: null },
+    sections: [{ heading: 'Exercises', instructions: '', questions: [{ number: '1', text: 'What is a cell?', type: 'short', answer: 'The basic unit of life.' }] }],
+    illustrations: [{ title: 'Example 1', problem: 'Label a plant cell.', steps: ['Draw the wall.'], answer: 'Cell wall, membrane, nucleus.' }],
+    faqs: [{ question: 'Do plant cells have walls?', answer: 'Yes, made of cellulose.' }],
+    rubric: { criteria: [{ criterion: 'Concept', excellent: 'a', good: 'b', developing: 'c', beginning: 'd' }], byType: {} },
+  };
+
+  test('a chapter with no database copy is served from the RAG with all four parts', async () => {
+    mockDb.practice[ICSE] = RAG;
+    const r = await request(app).get(`/chapter-exercises/${ICSE}`).set(as(DEMO));
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({
+      pdfFile: ICSE, curriculum: 'ICSE', grade: 9, subject: 'Biology', chapterNo: 2,
+      sections: RAG.sections, illustrations: RAG.illustrations, faqs: RAG.faqs, rubric: RAG.rubric, answers: {},
+    });
+  });
+
+  test('a database copy keeps its sections; the RAG adds illustrations, FAQs and the rubric', async () => {
+    mockDb.practice['jesc101.pdf'] = { ...RAG, chapter: { ...RAG.chapter, pdf_file: 'jesc101.pdf' } };
+    const r = await request(app).get('/chapter-exercises/jesc101.pdf').set(as(DEMO));
+    expect(r.body.sections).toEqual(SECTIONS);
+    expect(r.body.faqs).toEqual(RAG.faqs);
+  });
+
+  test("an answer to a RAG question is checked with the material's model answer as context", async () => {
+    mockDb.practice[ICSE] = RAG;
+    const load = await request(app).get(`/chapter-exercises/${ICSE}`).set(as(DEMO));
+    expect(load.status).toBe(200);
+    const r = await request(app).post(`/chapter-exercises/${ICSE}/check`).set(as(DEMO)).send({ questionKey: '0:1', answer: 'smallest unit of life' });
+    expect(r.status).toBe(200);
+    expect(deps.checkAnswer).toHaveBeenCalledWith(expect.objectContaining({ context: expect.stringContaining('Model answer from the study material: The basic unit of life.') }));
   });
 });
 

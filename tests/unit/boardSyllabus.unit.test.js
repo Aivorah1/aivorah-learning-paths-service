@@ -207,15 +207,24 @@ describe('ICSE book subjects (laid out like CBSE)', () => {
     });
   });
 
-  test('syllabus: a book subject is its chapters in order, every topic a lesson; no outline or Qdrant read', async () => {
+  test('syllabus: a book subject is its chapters in order, every topic a lesson, with its practice key; no outline read', async () => {
     mockBooks['9'] = { Biology: BIO };
+    // The RAG has practice for chapter 2 only.
+    mockScroll.mockResolvedValueOnce({ points: [{ payload: { chapter_key: 'icse-9-biology-02.pdf' } }], next_page_offset: null });
     const units = await listBoardSyllabus('ICSE', 'Grade 9', 'biology');
+    expect(units.map((u) => [u.pdfFile, !!u.hasExercises])).toEqual([['icse-9-biology-01.pdf', false], ['icse-9-biology-02.pdf', true]]);
+    const [collection, req] = mockScroll.mock.calls[0];
+    expect(collection).toBe('aivorah_chapter_practice_v1');
+    expect(req.filter.must).toEqual([
+      { key: 'kind', match: { value: 'rubric' } },
+      { key: 'chapter_key', match: { any: ['icse-9-biology-01.pdf', 'icse-9-biology-02.pdf'] } },
+    ]);
     expect(units.map((u) => [u.unitNo, u.title, u.comingSoon, u.pending])).toEqual([[1, 'Biology - An Introduction', false, false], [2, 'Basic Biology (Cell and Tissues)', false, false]]);
     expect(units[1].topics).toEqual([
       { id: 'icse:9:Biology:2:1', name: 'Basic Biology (Cell and Tissues)', kind: 'qdrant', page: '', comingSoon: false },
       { id: 'icse:9:Biology:2:2', name: 'Cell Theory Points', kind: 'qdrant', page: '', comingSoon: false },
     ]);
-    expect(mockScroll).not.toHaveBeenCalled();
+    expect(mockScroll).toHaveBeenCalledTimes(1);
     expect(mockCalls).toEqual([]);
   });
 
