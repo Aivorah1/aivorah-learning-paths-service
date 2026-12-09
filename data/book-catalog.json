@@ -1143,5 +1143,68 @@
   "withLessons": 13,
   "hidden": false,
   "rank": 1
+ },
+ "lcls1": {
+  "title": "Legal Studies (CBSE, 2023)",
+  "grade": 12,
+  "subject": "Legal Studies",
+  "chapters": 14,
+  "withLessons": 14,
+  "hidden": false,
+  "rank": 1
+ },
+ "kcam1": {
+  "title": "Applied Mathematics (CBSE, 2026)",
+  "grade": 11,
+  "subject": "Applied Mathematics",
+  "chapters": 16,
+  "withLessons": 16,
+  "hidden": false,
+  "rank": 1
+ },
+ "lcam1": {
+  "title": "Applied Mathematics (CBSE support material)",
+  "grade": 12,
+  "subject": "Applied Mathematics",
+  "chapters": 10,
+  "withLessons": 10,
+  "hidden": false,
+  "rank": 1
+ },
+ "kcen1": {
+  "title": "Entrepreneurship (CBSE syllabus 2025-26)",
+  "grade": 11,
+  "subject": "Entrepreneurship",
+  "chapters": 7,
+  "withLessons": 7,
+  "hidden": false,
+  "rank": 1
+ },
+ "lcen1": {
+  "title": "Entrepreneurship (CBSE syllabus 2025-26)",
+  "grade": 12,
+  "subject": "Entrepreneurship",
+  "chapters": 6,
+  "withLessons": 6,
+  "hidden": false,
+  "rank": 1
+ },
+ "kcls1": {
+  "title": "Legal Studies (CBSE syllabus 2025-26)",
+  "grade": 11,
+  "subject": "Legal Studies",
+  "chapters": 5,
+  "withLessons": 5,
+  "hidden": false,
+  "rank": 1
+ },
+ "lchp1": {
+  "title": "Physical Education (CBSE syllabus 2025-26)",
+  "grade": 12,
+  "subject": "Health and Physical Education",
+  "chapters": 10,
+  "withLessons": 10,
+  "hidden": false,
+  "rank": 1
  }
 }

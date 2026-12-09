@@ -62,7 +62,8 @@ function looksLikeRealTitle(title) {
     // 5+ consecutive consonants inside one word — real English words don't
     // do this; garbled extraction does, e.g. "Asatisfytb" (…sfytb…), the
     // Grade 9 English ch7 gibberish title.
-    if (/[^aeiouAEIOU\s]{5,}/.test(letters)) return false;
+    // Real English clusters ("Psychology", "Rhythm", "Lymph") are not extraction gibberish.
+    if (/[^aeiouAEIOU\s]{5,}/.test(letters.replace(/psych|rhythm|lymph|nymph/gi, 'a'))) return false;
     // A word made of two identical (case-insensitive) halves back-to-back —
     // the exact shape of "Ntroductionntroduction" and
     // "Mawlynnongmawlynnong": extraction duplicated a fragment onto itself.
