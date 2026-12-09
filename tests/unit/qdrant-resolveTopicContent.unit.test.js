@@ -40,8 +40,22 @@ describe('resolveTopicContent', () => {
   });
 
   test('ICSE: a topic with no linked material -> null (stays Coming soon)', async () => {
-    mockScroll.mockResolvedValueOnce({ points: [], next_page_offset: null });
+    mockScroll.mockResolvedValue({ points: [], next_page_offset: null });
     expect(await resolveTopicContent('ICSE', 'Grade 9', 'Biology', 'Fertilisation.')).toBeNull();
+  });
+
+  test('ICSE: a topic listed straight from the material (English/Hindi) is read by its own subject and topic', async () => {
+    mockScroll
+      .mockResolvedValueOnce({ points: [], next_page_offset: null })
+      .mockResolvedValueOnce({ points: [{ payload: { content_type: 'explanation', source_id: 'e-1', text: 'A noun names a person, place or thing.' } }], next_page_offset: null });
+    const result = await resolveTopicContent('ICSE', 'Grade 3', 'English', 'Nouns');
+    expect(mockScroll.mock.calls[1][1].filter.must).toEqual([
+      { key: 'curriculum', match: { value: 'ICSE' } },
+      { key: 'grade', match: { value: 'Grade 3' } },
+      { key: 'subject', match: { value: 'English' } },
+      { key: 'topic', match: { value: 'Nouns' } },
+    ]);
+    expect(result).toMatchObject({ intro: 'A noun names a person, place or thing.', mapped: true });
   });
 
   test('no matching points -> null', async () => {

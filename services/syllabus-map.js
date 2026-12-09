@@ -40,11 +40,11 @@ let _byGradeSubject = null;
 // validated on script-ratio alone instead of running the Latin-only checks.
 function looksLikeRealTitle(title) {
   const t = String(title || '').trim();
-  if (t.length < 4) return false;
-
   const nonSpace = t.replace(/\s+/g, '');
   const devanagari = (nonSpace.match(/[ऀ-ॿ]/g) || []).length;
-  if (devanagari > 0) return devanagari / nonSpace.length > 0.5;
+  // Real Hindi titles can be one short word ("गोल", "नीम", "हवा"): the 4-character floor is for Latin mojibake.
+  if (devanagari > 0) return t.length >= 2 && devanagari / nonSpace.length > 0.5;
+  if (t.length < 4) return false;
 
   if (!/[aeiouAEIOU]/.test(t)) return false;
 

@@ -1,0 +1,88 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 12",
+ "subject": "Biotechnology",
+ "code": "lebt1",
+ "book": "Biotechnology",
+ "imageSubject": "Biotechnology",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "lebt101.pdf",
+   "title": "An Overview of Recombinant DNA Technology",
+   "bookPath": "grade12/biotechnology/lebt101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "lebt102.pdf",
+   "title": "Host–Vector System",
+   "bookPath": "grade12/biotechnology/lebt102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "lebt103.pdf",
+   "title": "Gene Cloning",
+   "bookPath": "grade12/biotechnology/lebt103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "lebt104.pdf",
+   "title": "Applications of Recombinant DNA Technology",
+   "bookPath": "grade12/biotechnology/lebt104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "lebt105.pdf",
+   "title": "Genome Technology and Engineering",
+   "bookPath": "grade12/biotechnology/lebt105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "lebt106.pdf",
+   "title": "Microbial Culture",
+   "bookPath": "grade12/biotechnology/lebt106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "lebt107.pdf",
+   "title": "Plant Tissue Culture",
+   "bookPath": "grade12/biotechnology/lebt107.pdf"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "lebt108.pdf",
+   "title": "Animal Cell Culture",
+   "bookPath": "grade12/biotechnology/lebt108.pdf"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "lebt109.pdf",
+   "title": "Stem Cell Culture and Organ Culture",
+   "bookPath": "grade12/biotechnology/lebt109.pdf"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "lebt110.pdf",
+   "title": "Bioprocessing and Biomanufacturing",
+   "bookPath": "grade12/biotechnology/lebt110.pdf"
+  },
+  {
+   "chapter": 11,
+   "pdfFile": "lebt111.pdf",
+   "title": "Bioremediation",
+   "bookPath": "grade12/biotechnology/lebt111.pdf"
+  },
+  {
+   "chapter": 12,
+   "pdfFile": "lebt112.pdf",
+   "title": "Recent Innovations in Biotechnology",
+   "bookPath": "grade12/biotechnology/lebt112.pdf"
+  },
+  {
+   "chapter": 13,
+   "pdfFile": "lebt113.pdf",
+   "title": "Entrepreneurship",
+   "bookPath": "grade12/biotechnology/lebt113.pdf"
+  }
+ ]
+}

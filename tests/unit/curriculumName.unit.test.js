@@ -1,9 +1,14 @@
-const { normalizeCurriculum, isCbse, toQdrantCurriculum, normalizeCurriculumParams } = require('../../services/curriculumName');
+const { normalizeCurriculum, isCbse, toQdrantCurriculum, normalizeCurriculumParams, isLessonBoard } = require('../../services/curriculumName');
 
 describe('curriculumName', () => {
   test.each(['NCERT', 'ncert', ' Ncert ', 'N CERT', 'CBSE', 'cbse'])('normalizeCurriculum(%p) -> CBSE', (v) => {
     expect(normalizeCurriculum(v)).toBe('CBSE');
     expect(isCbse(v)).toBe(true);
+  });
+
+  test.each(['ICSE', 'icse', 'ISC', ' isc ', 'CISCE', 'cisce'])('normalizeCurriculum(%p) -> ICSE (one CISCE board)', (v) => {
+    expect(normalizeCurriculum(v)).toBe('ICSE');
+    expect(isLessonBoard(v)).toBe(true);
   });
 
   test('other curricula are untouched (trimmed)', () => {

@@ -1,0 +1,100 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 5",
+ "subject": "Mathematics",
+ "code": "eemm1",
+ "book": "Maths Mela",
+ "imageSubject": "Mathematics",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "eemm101.pdf",
+   "title": "We the Travellers — I",
+   "bookPath": "grade5/mathematics/eemm101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "eemm102.pdf",
+   "title": "Fractions",
+   "bookPath": "grade5/mathematics/eemm102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "eemm103.pdf",
+   "title": "Angles as Turns",
+   "bookPath": "grade5/mathematics/eemm103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "eemm104.pdf",
+   "title": "We the Travellers — II",
+   "bookPath": "grade5/mathematics/eemm104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "eemm105.pdf",
+   "title": "Far and Near",
+   "bookPath": "grade5/mathematics/eemm105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "eemm106.pdf",
+   "title": "The Dairy Farm",
+   "bookPath": "grade5/mathematics/eemm106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "eemm107.pdf",
+   "title": "Shapes and Patterns",
+   "bookPath": "grade5/mathematics/eemm107.pdf"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "eemm108.pdf",
+   "title": "Weight and Capacity",
+   "bookPath": "grade5/mathematics/eemm108.pdf"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "eemm109.pdf",
+   "title": "Coconut Farm",
+   "bookPath": "grade5/mathematics/eemm109.pdf"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "eemm110.pdf",
+   "title": "Symmetrical Designs",
+   "bookPath": "grade5/mathematics/eemm110.pdf"
+  },
+  {
+   "chapter": 11,
+   "pdfFile": "eemm111.pdf",
+   "title": "Grandmother’s Quilt",
+   "bookPath": "grade5/mathematics/eemm111.pdf"
+  },
+  {
+   "chapter": 12,
+   "pdfFile": "eemm112.pdf",
+   "title": "Racing Seconds",
+   "bookPath": "grade5/mathematics/eemm112.pdf"
+  },
+  {
+   "chapter": 13,
+   "pdfFile": "eemm113.pdf",
+   "title": "Animal Jumps",
+   "bookPath": "grade5/mathematics/eemm113.pdf"
+  },
+  {
+   "chapter": 14,
+   "pdfFile": "eemm114.pdf",
+   "title": "Maps and Locations",
+   "bookPath": "grade5/mathematics/eemm114.pdf"
+  },
+  {
+   "chapter": 15,
+   "pdfFile": "eemm115.pdf",
+   "title": "Data Through Pictures",
+   "bookPath": "grade5/mathematics/eemm115.pdf"
+  }
+ ]
+}

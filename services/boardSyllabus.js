@@ -27,7 +27,7 @@ const ROMAN_TO_NUM = Object.fromEntries(ROMAN.map((r, i) => [r, i]).filter(([r])
 
 function boardKind(curriculum) {
   const c = String(curriculum || '').trim().toLowerCase();
-  if (c === 'icse') return 'ICSE';
+  if (c === 'icse' || c === 'isc' || c === 'cisce') return 'ICSE';
   if (c === 'cambridge') return 'Cambridge';
   return null;
 }
@@ -263,12 +263,20 @@ async function qdrantTopics(curriculum, grade, subject) {
   ];
   if (subject) must.push({ key: 'subject', match: { value: subject } });
   const collections = boardKind(curriculum) === 'Cambridge' ? [IB_COLLECTION, NCERT_COLLECTION] : [IB_COLLECTION];
-  const results = await Promise.all(collections.map((c) => scrollAll(c, { must }).catch(() => [])));
+  // Only the fields listed here: a class holds thousands of chunks, and their text is not needed.
+  const fields = ['subject', 'topic', 'unit', 'chapter'];
+  const results = await Promise.all(collections.map((c) => scrollAll(c, { must }, fields).catch(() => [])));
   return results.flat()
     .map((p) => p.payload || {})
     .filter((p) => p.subject && looksLikeRealTopicName(p.topic))
-    .map((p) => ({ subject: p.subject, topic: p.topic, unit: p.unit || '' }));
+    .map((p) => ({ subject: p.subject, topic: p.topic, unit: p.unit || '', chapter: Number.isFinite(p.chapter) ? p.chapter : null }));
 }
+
+// ICSE English and Hindi are separate CISCE documents, so the official tables the grid reads
+// (the Classes I–VIII framework, the IX–X second-language syllabus) never list them. Their
+// syllabus and lessons come from the ICSE study material in Qdrant instead.
+const ICSE_LANGUAGE = /^(english|hindi)$/i;
+const isIcseLanguage = (curriculum, subject) => boardKind(curriculum) === 'ICSE' && ICSE_LANGUAGE.test(String(subject || '').trim());
 
 // "Mathematics Grade 3 Topic Map" is a seeding label, not a chapter name.
 function unitTitle(unit) {
@@ -286,10 +294,13 @@ async function listBoardSubjects(curriculum, grade) {
     qdrantTopics(curriculum, grade).catch(() => []),
   ]);
   // A class with an official CISCE syllabus shows only official subjects; the AI
-  // outline fills in only classes that have none.
+  // outline fills in only classes that have none. ICSE English/Hindi are added from
+  // Qdrant when the official syllabus doesn't list them.
   const notOfficial = () => official.length === 0;
+  const officialSubjects = new Set(official.map((c) => c.subject.trim().toLowerCase()));
   const chapters = [...official, ...aiChapters.filter(notOfficial)];
-  const points = aiPoints.filter(notOfficial);
+  const points = aiPoints.filter((p) => notOfficial()
+    || (isIcseLanguage(curriculum, p.subject) && !officialSubjects.has(p.subject.trim().toLowerCase())));
   const bySubject = new Map();
   const entry = (subject) => {
     const key = subject.trim().toLowerCase();
@@ -325,7 +336,9 @@ const lessonTopic = (id, name) => ({ id, name, kind: 'qdrant', page: '', comingS
 /** Chapter → topic tree for one subject — same unit shape as listSyllabus(). */
 async function listBoardSyllabus(curriculum, grade, subject) {
   const official = await officialChapters(curriculum, grade, subject).catch(() => []);
-  const chapters = official.length ? official : await dbChapters(curriculum, grade, subject).catch(() => []);
+  // An ICSE language the official syllabus lacks is read from the same Qdrant material its subject card came from.
+  const fromQdrant = !official.length && isIcseLanguage(curriculum, subject);
+  const chapters = official.length || fromQdrant ? official : await dbChapters(curriculum, grade, subject).catch(() => []);
   if (chapters.length) {
     // A chapter whose syllabus lists no topics (e.g. CISCE Classes I–VIII) is
     // shown as one topic of the same name; a pending chapter is hidden by the app.
@@ -344,20 +357,26 @@ async function listBoardSyllabus(curriculum, grade, subject) {
       };
     });
   }
-  // No outline in the DB: group the Qdrant topics by their unit label.
+  // No outline in the DB: group the Qdrant topics by their unit label, in chapter order.
   const points = await qdrantTopics(curriculum, grade, subject).catch(() => []);
+  const opens = isLessonBoard(curriculum);
   const byUnit = new Map();
   for (const p of points) {
     const title = unitTitle(p.unit);
-    if (!byUnit.has(title)) byUnit.set(title, new Map());
-    const topics = byUnit.get(title);
-    if (!topics.has(p.topic)) topics.set(p.topic, comingSoonTopic(`board:${curriculum}:${grade}:${subject}:${p.topic}`, p.topic));
+    if (!byUnit.has(title)) byUnit.set(title, { chapter: p.chapter, topics: new Map() });
+    const unit = byUnit.get(title);
+    if (unit.chapter == null && p.chapter != null) unit.chapter = p.chapter;
+    const id = `board:${curriculum}:${grade}:${subject}:${p.topic}`;
+    if (!unit.topics.has(p.topic)) unit.topics.set(p.topic, opens ? lessonTopic(id, p.topic) : comingSoonTopic(id, p.topic));
   }
-  return [...byUnit.entries()].map(([title, topics], i) => ({
+  // Numbered chapters first (in book order), then the rest as they came.
+  const units = [...byUnit.entries()].map(([title, u], i) => ({ title, ...u, i }))
+    .sort((a, b) => (a.chapter ?? Infinity) - (b.chapter ?? Infinity) || a.i - b.i);
+  return units.map((u, i) => ({
     unitNo: i + 1,
-    title,
-    topics: [...topics.values()],
-    comingSoon: true,
+    title: u.title,
+    topics: [...u.topics.values()],
+    comingSoon: !opens,
     pending: false,
   }));
 }
