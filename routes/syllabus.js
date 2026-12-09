@@ -569,6 +569,22 @@ router.get('/topic-by-name/resources', async (req, res) => {
       }
     }
 
+    // ICSE has no official textbook PDF: "View in Book" opens the chapter's study-book page at this topic's section.
+    if (board && explanation && explanation.status === 'READY' && explanation.payload) {
+      const { topicPlace } = require('../services/icseBooks');
+      const place = topicPlace(grade, subject, topic);
+      if (place) {
+        const proto = String(req.get('x-forwarded-proto') || req.protocol).split(',')[0];
+        const query = new URLSearchParams({ grade, subject: place.book.subject, chapter: String(place.chapter.chapter) });
+        explanation.payload = {
+          ...explanation.payload,
+          bookUrl: `${proto}://${req.get('host')}/icse/book?${query}`,
+          bookTitle: `${place.book.subject} · ICSE study book`,
+          pdfPage: place.index,
+        };
+      }
+    }
+
     res.json({ ok: true, resources });
   } catch (err) {
     console.error('[syllabus/topic-by-name/resources] error:', err.message);

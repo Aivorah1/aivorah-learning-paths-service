@@ -25,6 +25,7 @@ app.use('/practice-followup', require('./routes/practiceFollowup'));
 app.use('/ai-teacher', require('./routes/aiTeacher'));
 app.use('/chapter-exercises', require('./routes/chapterExercises'));
 app.use('/papers', require('./routes/paperPdf'));
+app.use('/icse', require('./routes/icseBook'));
 
 require('./services/jobHandlers');
 

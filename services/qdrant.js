@@ -328,6 +328,19 @@ const chunkTextOf = (payload) => (typeof payload.text === 'string' && payload.te
 const CHUNK_LABEL = /^[^\n]{1,80} — Class \d{1,2} \((?:ICSE|ISC)\) — Chapter \d{1,2}: [^\n]*\n/;
 const lessonTextOf = (payload) => chunkTextOf(payload).replace(CHUNK_LABEL, '').trim();
 
+// One ICSE book chapter's material, in reading order, for the "View in Book" page:
+// [{ topic, type, text }] with the retrieval label already removed.
+async function boardChapterMaterial(grade, materialSubjects, topics) {
+  if (!materialSubjects?.length || !topics?.length) return [];
+  const points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [
+    { key: 'subject', match: { any: materialSubjects } }, { key: 'topic', match: { any: topics } },
+  ]), ['topic', 'content_type', 'text', 'content', 'source_id']);
+  return points
+    .filter((p) => p.payload.content_type !== 'image' && chunkTextOf(p.payload))
+    .sort((a, b) => String(a.payload.source_id || '').localeCompare(String(b.payload.source_id || ''), undefined, { numeric: true }))
+    .map((p) => ({ topic: p.payload.topic, type: p.payload.content_type || 'explanation', text: lessonTextOf(p.payload) }));
+}
+
 // The chunks tagged for one topic, in reading order.
 async function boardLessonPoints(grade, subject, topic) {
   let points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [{ key: 'lesson_keys', match: { value: lessonKey(subject, topic) } }]));
@@ -577,4 +590,4 @@ async function saveSchoolQuiz(quizId, vector, payload) {
     wait: true,
   });
 }
-module.exports = { saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };
+module.exports = { saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, boardChapterMaterial, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };
