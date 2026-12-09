@@ -1,0 +1,41 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 12",
+ "subject": "Entrepreneurship",
+ "code": "lcen1",
+ "book": "Entrepreneurship (CBSE syllabus 2025-26)",
+ "imageSubject": "Entrepreneurship",
+ "publisher": "CBSE",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "lcen101.pdf",
+   "title": "Entrepreneurial Opportunity"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "lcen102.pdf",
+   "title": "Entrepreneurial Planning"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "lcen103.pdf",
+   "title": "Enterprise Marketing"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "lcen104.pdf",
+   "title": "Enterprise Growth Strategies"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "lcen105.pdf",
+   "title": "Business Arithmetic"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "lcen106.pdf",
+   "title": "Resource Mobilization"
+  }
+ ]
+}

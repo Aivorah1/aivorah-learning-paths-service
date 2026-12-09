@@ -1,0 +1,91 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 11",
+ "subject": "Applied Mathematics",
+ "code": "kcam1",
+ "book": "Applied Mathematics (CBSE, 2026)",
+ "imageSubject": "Applied Mathematics",
+ "publisher": "CBSE",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "kcam101.pdf",
+   "title": "Numbers and Quantification"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "kcam102.pdf",
+   "title": "Numbers in Day-to-Day Life"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "kcam103.pdf",
+   "title": "Mathematical Logic"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "kcam104.pdf",
+   "title": "Sets"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "kcam105.pdf",
+   "title": "Relations"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "kcam106.pdf",
+   "title": "Sequences and Series"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "kcam107.pdf",
+   "title": "Calculus"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "kcam108.pdf",
+   "title": "Combinatorics"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "kcam109.pdf",
+   "title": "Probability"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "kcam110.pdf",
+   "title": "Measures of Dispersion and Percentiles"
+  },
+  {
+   "chapter": 11,
+   "pdfFile": "kcam111.pdf",
+   "title": "Correlation Analysis"
+  },
+  {
+   "chapter": 12,
+   "pdfFile": "kcam112.pdf",
+   "title": "Regression Analysis"
+  },
+  {
+   "chapter": 13,
+   "pdfFile": "kcam113.pdf",
+   "title": "Interests and Annuities"
+  },
+  {
+   "chapter": 14,
+   "pdfFile": "kcam114.pdf",
+   "title": "Tax and Utility Bills"
+  },
+  {
+   "chapter": 15,
+   "pdfFile": "kcam115.pdf",
+   "title": "Straight Lines"
+  },
+  {
+   "chapter": 16,
+   "pdfFile": "kcam116.pdf",
+   "title": "Circle and Parabola"
+  }
+ ]
+}

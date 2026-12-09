@@ -1,0 +1,61 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 12",
+ "subject": "Health and Physical Education",
+ "code": "lchp1",
+ "book": "Physical Education (CBSE syllabus 2025-26)",
+ "imageSubject": "Health and Physical Education",
+ "publisher": "CBSE",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "lchp101.pdf",
+   "title": "Management of Sporting Events"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "lchp102.pdf",
+   "title": "Children and Women in Sports"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "lchp103.pdf",
+   "title": "Yoga as Preventive Measure for Lifestyle Disease"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "lchp104.pdf",
+   "title": "Physical Education and Sports for CWSN"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "lchp105.pdf",
+   "title": "Sports and Nutrition"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "lchp106.pdf",
+   "title": "Test and Measurement in Sports"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "lchp107.pdf",
+   "title": "Physiology and Injuries in Sport"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "lchp108.pdf",
+   "title": "Biomechanics and Sports"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "lchp109.pdf",
+   "title": "Psychology and Sports"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "lchp110.pdf",
+   "title": "Training in Sports"
+  }
+ ]
+}

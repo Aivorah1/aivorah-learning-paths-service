@@ -180,6 +180,9 @@ describe('chaptersFor', () => {
       'Systems of Particles and Rotational Motion',
       'Demand for National Self-Determination in Basque',
       'Salient Features of Ancient Education System',
+      'Psychology and Sports', // "Psych" is a real 5-consonant cluster
+      'Rhythm and Rhyme',
+      'गोल', // a real one-word Hindi title
     ];
     for (const title of REAL_TITLES) {
       const doc = {

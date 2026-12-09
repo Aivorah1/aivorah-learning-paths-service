@@ -1,0 +1,36 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 11",
+ "subject": "Legal Studies",
+ "code": "kcls1",
+ "book": "Legal Studies (CBSE syllabus 2025-26)",
+ "imageSubject": "Legal Studies",
+ "publisher": "CBSE",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "kcls101.pdf",
+   "title": "Introduction to Political Institutions"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "kcls102.pdf",
+   "title": "Basic Features of the Constitution of India"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "kcls103.pdf",
+   "title": "Jurisprudence, Nature and Sources of Laws"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "kcls104.pdf",
+   "title": "Judiciary: Constitutional, Civil and Criminal Courts and Processes"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "kcls105.pdf",
+   "title": "Family Justice System"
+  }
+ ]
+}
