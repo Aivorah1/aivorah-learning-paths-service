@@ -22,6 +22,8 @@
 const { scrollAll, IB_COLLECTION, NCERT_COLLECTION } = require('./qdrant');
 const { isLessonBoard } = require('./curriculumName');
 const { icseBooks, icseBook } = require('./icseBooks');
+const { icseChapterKey } = require('./chapterPractice/shape');
+const { practiceAmong } = require('./chapterPractice/store');
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const ROMAN_TO_NUM = Object.fromEntries(ROMAN.map((r, i) => [r, i]).filter(([r]) => r));
@@ -348,12 +350,19 @@ async function listBoardSyllabus(curriculum, grade, subject) {
   // An ICSE book subject: its chapters in book order, each topic a lesson (resolved by subject + topic name).
   const book = bookFor(curriculum, grade, subject);
   if (book) {
-    return book.chapters.map((ch) => ({
+    // Each chapter's practice (question bank, illustrations, FAQs, rubric) lives in the RAG under a
+    // PDF-shaped key, so the app's "Practice questions from the textbook" opens it like a CBSE chapter.
+    const keys = book.chapters.map((ch) => icseChapterKey(grade, book.subject, ch.chapter));
+    let ready = new Set();
+    try { ready = await practiceAmong(keys); } catch (e) { console.error('[boardSyllabus] chapter practice unavailable:', e.message); }
+    return book.chapters.map((ch, n) => ({
       unitNo: ch.chapter,
       title: ch.title,
       topics: ch.topics.map((t, i) => lessonTopic(`icse:${gradeNumber(grade)}:${book.subject}:${ch.chapter}:${i + 1}`, t)),
       comingSoon: false,
       pending: false,
+      pdfFile: keys[n],
+      ...(ready.has(keys[n]) ? { hasExercises: true } : {}),
     }));
   }
   const official = await officialChapters(curriculum, grade, subject).catch(() => []);

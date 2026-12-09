@@ -175,13 +175,22 @@ router.get('/current', async (req, res) => {
 
   // Chapters whose end-of-chapter textbook exercises are built and published (chapter_exercises, aivorah-db 0035).
   // The flag is only added when true, so the screen shows the exercises button only where there is something to open.
+  // Practice built into the RAG (aivorah_chapter_practice_v1) counts as well.
+  const pdfs = units.map((u) => u.pdfFile).filter(Boolean);
+  const ready = new Set();
   try {
     const { publishedAmong } = require('../services/chapterExercises/store');
-    const ready = await publishedAmong(units.map((u) => u.pdfFile).filter(Boolean));
-    if (ready.size) units = units.map((u) => (u.pdfFile && ready.has(String(u.pdfFile).toLowerCase()) ? { ...u, hasExercises: true } : u));
+    for (const p of await publishedAmong(pdfs)) ready.add(p);
   } catch (e) {
     console.error('[syllabus/current] chapter exercises unavailable:', e.message);
   }
+  try {
+    const { practiceAmong } = require('../services/chapterPractice/store');
+    for (const p of await practiceAmong(pdfs)) ready.add(p);
+  } catch (e) {
+    console.error('[syllabus/current] chapter practice (RAG) unavailable:', e.message);
+  }
+  if (ready.size) units = units.map((u) => (u.pdfFile && ready.has(String(u.pdfFile).toLowerCase()) ? { ...u, hasExercises: true } : u));
 
   // Append a "Previous Year Papers" unit when a teacher has published one for this grade/subject.
   // The papers live in teacher_learning_paths.published_content (added via the add_papers scripts);
