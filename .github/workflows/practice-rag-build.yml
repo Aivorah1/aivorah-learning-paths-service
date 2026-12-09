@@ -1,0 +1,68 @@
+name: Build chapter practice into the RAG
+
+# Manual only. Builds each chapter's practice — question bank, illustrations, FAQs and assessment rubric —
+# into Qdrant aivorah_chapter_practice_v1 with scripts/build-practice-rag.cjs. Chapters already built are
+# skipped, so a re-run continues where the last one stopped (each job runs up to ~5.5 hours).
+# Secrets: GEMINI_KEY_1 (GEMINI_KEY_2 / GEMINI_KEY_3 optional: more workers), QDRANT_URL, QDRANT_API_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      curriculum:
+        description: 'cbse, icse or both'
+        type: choice
+        options: [both, cbse, icse]
+        default: both
+      group_a:
+        description: 'Grades for key 1'
+        default: '12,7,5,1'
+      group_b:
+        description: 'Grades for key 2'
+        default: '11,9,6,4'
+      group_c:
+        description: 'Grades for key 3'
+        default: '10,8,3,2'
+
+concurrency:
+  group: practice-rag-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - worker: a
+            key: GEMINI_KEY_1
+          - worker: b
+            key: GEMINI_KEY_2
+          - worker: c
+            key: GEMINI_KEY_3
+    env:
+      QDRANT_URL: ${{ secrets.QDRANT_URL }}
+      QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets[matrix.key] }}
+      NCERT_CHAPTER_CACHE: ${{ github.workspace }}/.ncert-cache
+      GRADES: ${{ matrix.worker == 'a' && inputs.group_a || matrix.worker == 'b' && inputs.group_b || inputs.group_c }}
+    steps:
+      - name: Skip a worker with no key
+        id: key
+        run: echo "has=${{ env.GEMINI_API_KEY != '' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.has == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.has == 'true'
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+        if: steps.key.outputs.has == 'true'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+        if: steps.key.outputs.has == 'true'
+      - run: mkdir -p "$NCERT_CHAPTER_CACHE"
+        if: steps.key.outputs.has == 'true'
+      - name: Build
+        if: steps.key.outputs.has == 'true'
+        run: node scripts/build-practice-rag.cjs --curriculum "${{ inputs.curriculum }}" --grades "$GRADES"

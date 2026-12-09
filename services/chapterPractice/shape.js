@@ -64,6 +64,21 @@ MATERIAL:
 ${lines}`;
 }
 
+// ICSE: the question bank and illustrations are already in the RAG (built from the material without AI);
+// only the FAQs and the rubric are written.
+function buildExtrasPrompt(u, material) {
+  const lang = language(u.subject);
+  const lines = material.filter((m) => m.type !== 'exercise').map((m) => `[${m.type}${m.topic ? ` · ${m.topic}` : ''}] ${m.text}`).join('\n\n').slice(0, 40000);
+  return `Below is the study material for Chapter ${u.chapterNo} "${u.chapterTitle}" of ICSE Class ${u.grade} ${u.subject}.
+${EXTRAS(lang, u.grade).replace(/\nILLUSTRATIONS[\s\S]*?\n\n/, '\n')}
+
+Output ONLY JSON:
+{"faqs":[{"question":"...","answer":"..."}],"rubric":{"criteria":[{"criterion":"...","excellent":"...","good":"...","developing":"...","beginning":"..."}],"byType":{"mcq":"...","short":"...","long":"...","activity":"..."}}}
+
+MATERIAL:
+${lines}`;
+}
+
 function cleanIllustrations(list) {
   return (Array.isArray(list) ? list : []).slice(0, 40).map((x, i) => ({
     title: str(x?.title, 120) || `Example ${i + 1}`,
@@ -164,4 +179,4 @@ function fromPoints(points) {
   };
 }
 
-module.exports = { COLLECTION, KINDS, icseChapterKey, buildPdfPrompt, buildMaterialPrompt, normalizePractice, toPoints, fromPoints };
+module.exports = { COLLECTION, KINDS, icseChapterKey, buildPdfPrompt, buildMaterialPrompt, buildExtrasPrompt, cleanFaqs, cleanRubric, normalizePractice, toPoints, fromPoints };
