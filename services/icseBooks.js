@@ -36,4 +36,15 @@ function icseBook(grade, subject) {
   return name ? { subject: name, ...books[name] } : null;
 }
 
-module.exports = { icseBooks, icseBook };
+/** Where a topic sits in its book: { chapter, index (1-based within the chapter) } or null. */
+function topicPlace(grade, subject, topic) {
+  const book = icseBook(grade, subject);
+  const want = String(topic || '').trim();
+  for (const ch of book?.chapters || []) {
+    const i = ch.topics.indexOf(want);
+    if (i !== -1) return { book, chapter: ch, index: i + 1 };
+  }
+  return null;
+}
+
+module.exports = { icseBooks, icseBook, topicPlace };
