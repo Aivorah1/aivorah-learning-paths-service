@@ -128,6 +128,21 @@ describe('lesson narration voice', () => {
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
+  test('reads Urdu with the Urdu-capable model, other lines with the default model', async () => {
+    const urdu = 'یہ ایک کتاب ہے۔';
+    global.fetch
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ audio_base64: Buffer.from('mp3').toString('base64'), alignment: null }) })
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ audio_base64: Buffer.from('mp3').toString('base64'), alignment: null }) });
+    cloudinary.uploader.upload.mockResolvedValue({ secure_url: 'https://cdn/u.mp3' });
+    await lessonSpeechFor(urdu);
+    expect(JSON.parse(global.fetch.mock.calls[1][1].body).model_id).toBe('eleven_v3');
+    expect(global.fetch.mock.calls[0][0]).toContain(lessonCacheKey(urdu, 'clone-voice-1', 'eleven_v3'));
+    await lessonSpeechFor(text);
+    expect(JSON.parse(global.fetch.mock.calls[3][1].body).model_id).toBe('eleven_turbo_v2_5');
+  });
+
   test('refuses when no lesson voice is set', async () => {
     delete process.env.EL_VOICE_LISTEN;
     await expect(lessonSpeechFor(text)).rejects.toThrow('Lesson narration voice is not configured');
