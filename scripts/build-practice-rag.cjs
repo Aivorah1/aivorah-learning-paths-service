@@ -1,5 +1,6 @@
 // Builds every chapter's practice into the RAG (Qdrant aivorah_chapter_practice_v1, services/chapterPractice):
-//   CBSE  — one Gemini call reads the chapter PDF and returns the question bank (copied as printed), the worked
+//   CBSE  — one Gemini call reads the chapter PDF (or, when it cannot be downloaded, the chapter text in the
+//           CBSE RAG) and returns the question bank (copied as printed), the worked
 //           examples (illustrations), FAQs and the assessment rubric.
 //   ICSE  — the question bank and illustrations are already there (built from the ICSE material without AI);
 //           one Gemini call per chapter writes its FAQs and rubric from the material.
@@ -86,20 +87,54 @@ async function ask(text, pdfB64) {
   throw last;
 }
 
+// A real PDF, not an error page: ncert.nic.in answers a missing file with "200 OK" and an HTML page.
+const isPdf = (buf) => buf.length > 1000 && buf.subarray(0, 5).toString('latin1') === '%PDF-';
+
 async function pdfFor(u) {
   const p = path.join(CACHE, u.pdf);
-  if (fs.existsSync(p) && fs.statSync(p).size > 1000) return p;
+  if (fs.existsSync(p) && isPdf(fs.readFileSync(p))) return p;
   const urls = [u.bookPath && BOOKS_URL + u.bookPath, NCERT_URL + u.pdf].filter(Boolean);
   for (let i = 0; i < 3; i += 1) {
     for (const url of urls) {
       try {
         const r = await fetch(url, { signal: AbortSignal.timeout(180000) });
-        if (r.ok) { fs.writeFileSync(p, Buffer.from(await r.arrayBuffer())); if (fs.statSync(p).size > 1000) return p; }
+        const buf = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+        if (buf && isPdf(buf)) { fs.writeFileSync(p, buf); return p; }
       } catch { /* next source / retry */ }
     }
     await sleep(3000 * (i + 1));
   }
   return null;
+}
+
+// The chapter's text as stored in the CBSE RAG (aivorah_curriculum_chunks_v1): chunks whose "source" is
+// ".../<chapter pdf>". Used when the PDF cannot be downloaded — books missing from storage, NCERT refusing
+// GitHub's servers, and the CBSE-published books (Applied Maths, Legal Studies, Entrepreneurship) NCERT
+// does not host. One scroll per grade + subject, kept for the rest of the run.
+const CHUNKS = 'aivorah_curriculum_chunks_v1';
+const _subjectText = new Map();
+async function chapterText(client, u) {
+  const id = `${u.grade}|${u.subject}`;
+  if (!_subjectText.has(id)) {
+    const byPdf = new Map();
+    let offset;
+    do {
+      const r = await client.scroll(CHUNKS, {
+        limit: 250, with_payload: ['source', 'content'], with_vector: false, offset,
+        filter: { must: [{ key: 'grade', match: { value: Number(u.grade) } }, { key: 'subject', match: { value: u.subject } }] },
+      });
+      for (const pt of r.points) {
+        const file = String(pt.payload?.source || '').split('/').pop().toLowerCase();
+        const text = String(pt.payload?.content || '').trim();
+        if (!file.endsWith('.pdf') || !text) continue;
+        if (!byPdf.has(file)) byPdf.set(file, []);
+        byPdf.get(file).push(text);
+      }
+      offset = r.next_page_offset;
+    } while (offset);
+    _subjectText.set(id, byPdf);
+  }
+  return [...new Set(_subjectText.get(id).get(u.pdf) || [])];
 }
 
 // ── RAG ─────────────────────────────────────────────────────────────────────────────
@@ -174,16 +209,26 @@ function icseUnits() {
 
 async function buildCbse(client, u) {
   const p = await pdfFor(u);
-  if (!p) return 'PDF missing';
-  const text = spawnSync('pdftotext', ['-enc', 'UTF-8', p, '-'], { encoding: 'utf8', maxBuffer: 1 << 27 }).stdout || '';
-  const pages = Math.max(1, text.split('\f').length - 1);
-  const b64 = fs.readFileSync(p).toString('base64');
-  if (b64.length > 19e6) return 'PDF too large for one call';
-  const { model, parsed } = await ask(P.buildPdfPrompt(u, pages), b64);
+  let from = 'PDF';
+  let prompt;
+  let b64;
+  if (p) {
+    const text = spawnSync('pdftotext', ['-enc', 'UTF-8', p, '-'], { encoding: 'utf8', maxBuffer: 1 << 27 }).stdout || '';
+    const pages = Math.max(1, text.split('\f').length - 1);
+    b64 = fs.readFileSync(p).toString('base64');
+    if (b64.length > 19e6) return 'PDF too large for one call';
+    prompt = P.buildPdfPrompt(u, pages);
+  } else {
+    const pieces = await chapterText(client, u);
+    if (!pieces.length) return 'PDF missing, and no chapter text in the RAG';
+    from = `RAG text (${pieces.length} pieces)`;
+    prompt = P.buildTextPrompt(u, pieces);
+  }
+  const { model, parsed } = await ask(prompt, b64);
   const practice = P.normalizePractice(parsed);
   await client.delete(P.COLLECTION, { wait: true, filter: { must: [{ key: 'chapter_key', match: { value: u.key } }] } });
   await write(client, P.toPoints(u, u.key, practice));
-  return `${model}: ${practice.questionBank.questionCount} questions, ${practice.illustrations.length} examples, ${practice.faqs.length} FAQs, rubric ${practice.rubric ? 'yes' : 'no'}`;
+  return `${model} from ${from}: ${practice.questionBank.questionCount} questions, ${practice.illustrations.length} examples, ${practice.faqs.length} FAQs, rubric ${practice.rubric ? 'yes' : 'no'}`;
 }
 
 async function buildIcse(client, u) {
@@ -235,4 +280,5 @@ async function main() {
   console.log(`done: ${totals.built} built, ${totals.failed} failed`);
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
+module.exports = { isPdf, pdfFor, chapterText };

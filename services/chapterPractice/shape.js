@@ -48,6 +48,24 @@ Output ONLY JSON:
 ${SHAPE}`;
 }
 
+// CBSE, when the chapter PDF cannot be downloaded (books not in storage, or published by CBSE rather than
+// NCERT): the model reads the chapter's text as stored in the CBSE RAG, in pieces that may be out of order.
+function buildTextPrompt(u, pieces) {
+  const lang = language(u.subject);
+  const text = pieces.map((t, i) => `--- piece ${i + 1} ---\n${t}`).join('\n\n').slice(0, 120000);
+  return `Below is the text of Chapter ${u.chapterNo} "${u.chapterTitle}" of the ${/\bCBSE\b/.test(u.book || '') ? 'CBSE' : 'NCERT'} Grade ${u.grade} ${u.subject} textbook "${u.book}", extracted from the book in pieces. The pieces may be out of order or overlap; some layout and figures are lost.
+
+QUESTION BANK — copy, exactly as written in the text, the questions the chapter gives students to answer at its END (whatever the book calls them: "Exercises", "Questions", "Let us reflect", "Think and answer", "Figure it Out", "Project/Activity"), and every numbered exercise set ("Exercise 1.1", "Exercise 1.2") in order. Do NOT copy mid-chapter question boxes, worked examples, answers, summaries or teacher notes here. If the text has no such questions, return "sections": [].
+Word for word in ${lang}, with the book's headings, question numbers, sub-part labels and option labels; never reword, shorten, translate, merge, complete or add — skip a question whose text is cut off. Maths/science notation as plain Unicode (x², √3, ½, H₂O). "options" are the choices to pick from; sub-questions needing their own answer go in "parts"; a printed table that is part of the question goes in "table"; a question that refers to a figure keeps its text with "hasFigure": true. "type": mcq, true_false, fill_blank, match, short, long or activity. Omit every "page" field.
+${EXTRAS(lang, u.grade).replace('the chapter prints', 'the text gives')}
+
+Output ONLY JSON:
+${SHAPE}
+
+TEXT:
+${text}`;
+}
+
 // ICSE: the model reads the chapter's study material (no PDF exists).
 function buildMaterialPrompt(u, material) {
   const lang = language(u.subject);
@@ -179,4 +197,4 @@ function fromPoints(points) {
   };
 }
 
-module.exports = { COLLECTION, KINDS, icseChapterKey, buildPdfPrompt, buildMaterialPrompt, buildExtrasPrompt, cleanFaqs, cleanRubric, normalizePractice, toPoints, fromPoints };
+module.exports = { COLLECTION, KINDS, icseChapterKey, buildPdfPrompt, buildTextPrompt, buildMaterialPrompt, buildExtrasPrompt, cleanFaqs, cleanRubric, normalizePractice, toPoints, fromPoints };

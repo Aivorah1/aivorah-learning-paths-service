@@ -46,3 +46,13 @@ test('a chapter with no rubric yet reads as rubric null; ICSE keys are PDF-shape
   expect(P.fromPoints(points.map((x) => x.payload)).rubric).toBeNull();
   expect(P.icseChapterKey('Grade 9', 'History & Civics', 3)).toBe('icse-9-history-civics-03.pdf');
 });
+
+test('the text prompt (no PDF) carries the chapter pieces and names the publisher from the book title', () => {
+  const p = P.buildTextPrompt({ ...UNIT, subject: 'Applied Mathematics', grade: 11, book: 'Applied Mathematics (CBSE, 2026)' }, ['Exercise 1.1 Q1. Find x.', 'Intro text']);
+  expect(p).toContain('of the CBSE Grade 11 Applied Mathematics textbook');
+  expect(p).toContain('--- piece 1 ---\nExercise 1.1 Q1. Find x.');
+  expect(p).toContain('--- piece 2 ---\nIntro text');
+  expect(p).toContain('Omit every "page" field');
+  expect(P.buildTextPrompt(UNIT, ['x'])).toContain('of the NCERT Grade 10 Science textbook');
+  expect(P.buildTextPrompt({ ...UNIT, subject: 'Hindi' }, ['x'])).toContain('Hindi (Devanagari script)');
+});
