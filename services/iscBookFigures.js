@@ -158,9 +158,9 @@ function wordSet(...texts) {
   return out;
 }
 
-// The lesson's own words: what it teaches, its key terms, titles and explanations.
+// The lesson's own words: its introduction, what it teaches, its key terms, titles and explanations.
 function lessonText(payload) {
-  const parts = [...(Array.isArray(payload?.whatYoullLearn) ? payload.whatYoullLearn : [])];
+  const parts = [payload?.intro, ...(Array.isArray(payload?.body) ? payload.body : []), ...(Array.isArray(payload?.whatYoullLearn) ? payload.whatYoullLearn : [])];
   for (const b of Array.isArray(payload?.blocks) ? payload.blocks : []) {
     if (!b || typeof b !== 'object') continue;
     parts.push(b.title, b.text);

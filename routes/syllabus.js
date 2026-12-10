@@ -607,16 +607,20 @@ router.get('/topic-by-name/resources', async (req, res) => {
       // Pictures, the CBSE way: the open book's own figures that fit this topic go between the Learn text (and so
       // onto Listen's "See It" board below), each with its CC BY credit. ISC chapters use their own OpenStax
       // chapters; ICSE Class 6-10 Physics, Chemistry and Biology look through the whole book.
-      const blocks = explanation.payload.blocks;
-      if (place && Array.isArray(blocks) && blocks.length && !blocks.some((b) => b && b.type === 'image')) {
+      // A short lesson with no blocks yet (only its introduction) gets them as `figures`, the Learn tab's picture
+      // gallery, and on the Listen board below.
+      const blocks = Array.isArray(explanation.payload.blocks) ? explanation.payload.blocks : [];
+      if (place && !blocks.some((b) => b && b.type === 'image') && !(Array.isArray(explanation.payload.figures) && explanation.payload.figures.length)) {
         try {
           const { figureBlocksFor } = require('../services/iscBookFigures');
           const figures = await figureBlocksFor(grade, place.book.subject, place.chapter.chapter, topic, explanation.payload, 3, place.chapter.title);
-          if (figures.length) {
+          if (figures.length && blocks.length) {
             const { learnWithVisuals } = require('../services/curriculum/unitContentSections');
             const learn = learnWithVisuals({ whatYoullLearn: explanation.payload.whatYoullLearn, blocks },
               figures.map((f) => ({ visual: { kind: 'image', url: f.url, caption: f.caption } })));
             explanation.payload = { ...explanation.payload, blocks: learn.blocks };
+          } else if (figures.length) {
+            explanation.payload = { ...explanation.payload, figures: figures.map((f) => ({ url: f.url, caption: f.caption })) };
           }
         } catch (e) {
           console.error('[syllabus/topic-by-name/resources] book figures error:', e.message);
@@ -632,6 +636,9 @@ router.get('/topic-by-name/resources', async (req, res) => {
         const { boardListenScript } = require('../services/curriculum/boardListenScript');
         const p = explanation.payload;
         const listenScript = boardListenScript(p, { subject, page: p.bookUrl ? p.pdfPage : undefined });
+        // A lesson's gallery pictures (no blocks to carry them) go on the board, one per scene that has no visual yet.
+        const pictures = (Array.isArray(p.figures) ? p.figures : []).map((f) => ({ kind: 'image', url: f.url, caption: f.caption }));
+        for (const scene of listenScript) if (!scene.visual && pictures.length) scene.visual = pictures.shift();
         if (listenScript.length) explanation.payload = { ...p, listenScript };
       } catch (e) {
         console.error('[syllabus/topic-by-name/resources] listen script error:', e.message);

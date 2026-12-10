@@ -738,6 +738,41 @@ describe('GET /teacher/syllabus/topic-by-name/resources (Bug #8)', () => {
       expect(p.listenScript.some((s) => s.visual && s.visual.kind === 'image')).toBe(true);
     });
 
+    test('ICSE Class 7 lesson with only its introduction: pictures go to the Learn gallery (figures) and the Listen board', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      require('../../services/iscBookFigures')._manifests.clear();
+      syllabusRoute.__resetEnrichState();
+      mockStorageList.mockImplementation(async (folder) => ({ data: folder === 'figures/biology' ? [{ name: 'ch-32.json' }, { name: 'ch-11.json' }] : [], error: null }));
+      const lists = {
+        'figures/biology/ch-32.json': { figures: [{ file: 'figures/biology/ch-32/32-20.jpg', figure: '32.20', caption: 'The structures of dicot and monocot seeds are shown.' }] },
+        'figures/biology/ch-11.json': { figures: Array.from({ length: 30 }, (_, i) => ({ file: `f${i}.jpg`, figure: `11.${i}`, caption: `Meiosis picture number ${i}.` })) },
+      };
+      mockStorageDownload.mockImplementation(async (p) => ({ data: { text: async () => JSON.stringify(lists[p]) }, error: null }));
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Monocots have one cotyledon; dicots have two.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce(null);
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 7', subject: 'Biology', topic: 'Monocot Dicot',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+      mockStorageList.mockReset();
+      mockStorageList.mockResolvedValue({ data: [], error: null });
+      mockStorageDownload.mockReset();
+
+      const p = res.body.resources[0].payload;
+      const picture = {
+        url: 'https://proj.supabase.co/storage/v1/object/public/isc-books/figures/biology/ch-32/32-20.jpg',
+        caption: 'Figure 32.20: The structures of dicot and monocot seeds are shown. (OpenStax Biology, CC BY 4.0)',
+      };
+      expect(p.blocks).toBeUndefined();
+      expect(p.figures).toEqual([picture]);
+      expect(p.listenScript[0].visual).toEqual({ kind: 'image', ...picture });
+    });
+
     test('ISC science without its PDF in storage keeps the ICSE study book', async () => {
       const oldUrl = process.env.SUPABASE_URL;
       process.env.SUPABASE_URL = 'https://proj.supabase.co';
