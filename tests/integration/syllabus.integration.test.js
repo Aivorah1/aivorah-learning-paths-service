@@ -699,6 +699,45 @@ describe('GET /teacher/syllabus/topic-by-name/resources (Bug #8)', () => {
       expect(p.listenScript.some((s) => s.visual && s.visual.kind === 'image' && s.visual.url === picture.url)).toBe(true);
     });
 
+    test('ICSE Class 9 Physics: pictures come from the whole open book, matched with the chapter title', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      require('../../services/iscBookFigures')._manifests.clear();
+      syllabusRoute.__resetEnrichState();
+      mockStorageList.mockImplementation(async (folder) => ({ data: folder === 'figures/physics' ? [{ name: 'ch-25.json' }, { name: 'ch-11.json' }] : [], error: null }));
+      const lists = {
+        'figures/physics/ch-25.json': { figures: [{ file: 'figures/physics/ch-25/25-4.jpg', figure: '25.4', caption: 'The law of reflection states that the angle of reflection equals the angle of incidence.' }] },
+        'figures/physics/ch-11.json': { figures: Array.from({ length: 30 }, (_, i) => ({ file: `f${i}.jpg`, figure: `11.${i}`, caption: `Pressure in fluid number ${i}.` })) },
+      };
+      mockStorageDownload.mockImplementation(async (p) => ({ data: { text: async () => JSON.stringify(lists[p]) }, error: null }));
+      mockLearnWithVisuals.mockImplementationOnce(jest.requireActual('../../services/curriculum/unitContentSections').learnWithVisuals);
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Light bounces.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({
+        whatYoullLearn: ['The laws of reflection'],
+        blocks: [{ type: 'overview', text: 'Light bounces off mirrors.' }, { type: 'explanation', text: 'Angles are equal.' }],
+      });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 9', subject: 'Physics', topic: 'Laws Reflection',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+      mockStorageList.mockReset();
+      mockStorageList.mockResolvedValue({ data: [], error: null });
+      mockStorageDownload.mockReset();
+
+      const p = res.body.resources[0].payload;
+      expect(p.bookTitle).toBe('Physics · ICSE study book');
+      expect(p.blocks[1]).toEqual({
+        type: 'image',
+        url: 'https://proj.supabase.co/storage/v1/object/public/isc-books/figures/physics/ch-25/25-4.jpg',
+        caption: 'Figure 25.4: The law of reflection states that the angle of reflection equals the angle of incidence. (OpenStax College Physics, CC BY 4.0)',
+      });
+      expect(p.listenScript.some((s) => s.visual && s.visual.kind === 'image')).toBe(true);
+    });
+
     test('ISC science without its PDF in storage keeps the ICSE study book', async () => {
       const oldUrl = process.env.SUPABASE_URL;
       process.env.SUPABASE_URL = 'https://proj.supabase.co';

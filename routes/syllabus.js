@@ -605,12 +605,13 @@ router.get('/topic-by-name/resources', async (req, res) => {
         };
       }
       // Pictures, the CBSE way: the open book's own figures that fit this topic go between the Learn text (and so
-      // onto Listen's "See It" board below), each with its CC BY credit.
+      // onto Listen's "See It" board below), each with its CC BY credit. ISC chapters use their own OpenStax
+      // chapters; ICSE Class 6-10 Physics, Chemistry and Biology look through the whole book.
       const blocks = explanation.payload.blocks;
       if (place && Array.isArray(blocks) && blocks.length && !blocks.some((b) => b && b.type === 'image')) {
         try {
           const { figureBlocksFor } = require('../services/iscBookFigures');
-          const figures = await figureBlocksFor(grade, place.book.subject, place.chapter.chapter, topic, explanation.payload);
+          const figures = await figureBlocksFor(grade, place.book.subject, place.chapter.chapter, topic, explanation.payload, 3, place.chapter.title);
           if (figures.length) {
             const { learnWithVisuals } = require('../services/curriculum/unitContentSections');
             const learn = learnWithVisuals({ whatYoullLearn: explanation.payload.whatYoullLearn, blocks },

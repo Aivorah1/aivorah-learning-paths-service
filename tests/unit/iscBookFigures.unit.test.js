@@ -153,6 +153,31 @@ describe('pickFigures', () => {
   });
 });
 
+describe('pickBookFigures (ICSE Class 6-10: the whole book)', () => {
+  // Filler captions make the test words rare, as they are among a real book's thousands of captions.
+  const filler = Array.from({ length: 40 }, (_, i) => ({ figure: `9.${i}`, caption: `A filler caption about gravity number ${i}.` }));
+  const book = [
+    { figure: '25.4', caption: 'The law of reflection states that the angle of reflection equals the angle of incidence.' },
+    { figure: '25.1', caption: 'Image seen as a result of reflection of light on a plane smooth surface.' },
+    { figure: '1.2', caption: 'The flight formations of geese follow a law of nature.' },
+    { figure: '35.11', caption: 'An action potential can be divided into five phases.' },
+    ...filler,
+  ];
+
+  test('a caption needs two words of the topic or its chapter title; rare words count most', () => {
+    expect(figs.pickBookFigures(book, 'Laws of Reflection', 'Reflection of Light', {}).map((f) => f.figure)).toEqual(['25.4', '25.1']);
+    // One shared word ("law") is not enough, and neither are number words ("five").
+    expect(figs.pickBookFigures(book, 'Ohms Law', 'Current Electricity', {})).toEqual([]);
+    expect(figs.pickBookFigures(book, 'Five Steps of Nutrition', 'Human Body', {})).toEqual([]);
+  });
+
+  test('at most `max`; nothing without figures', () => {
+    expect(figs.pickBookFigures(book, 'Laws of Reflection', 'Reflection of Light', {}, 1).map((f) => f.figure)).toEqual(['25.4']);
+    expect(figs.pickBookFigures([], 'x', 'y', {})).toEqual([]);
+    expect(figs.pickBookFigures(undefined, 'x', 'y', undefined)).toEqual([]);
+  });
+});
+
 describe('figureBlocksFor', () => {
   const oldUrl = process.env.SUPABASE_URL;
   const manifest = {
@@ -190,7 +215,33 @@ describe('figureBlocksFor', () => {
     expect(mockDownload).toHaveBeenCalledTimes(1); // cached
   });
 
-  test('no pictures without an open book, a storage URL, a stored list or a readable list', async () => {
+  test('ICSE Class 6-10: a science topic looks through every chapter list stored for its book', async () => {
+    const lists = {
+      'figures/physics/ch-25.json': { figures: [
+        { file: 'figures/physics/ch-25/25-4.jpg', figure: '25.4', caption: 'The law of reflection states that the angle of reflection equals the angle of incidence.' },
+      ] },
+      'figures/physics/ch-11.json': { figures: Array.from({ length: 30 }, (_, i) => ({ file: `f${i}.jpg`, figure: `11.${i}`, caption: `Pressure in fluid number ${i}.` })) },
+    };
+    mockList.mockResolvedValue({ data: [{ name: 'ch-11.json' }, { name: 'ch-25.json' }, { name: 'ch-25' }], error: null });
+    mockDownload.mockImplementation(async (p) => ({ data: { text: async () => JSON.stringify(lists[p]) }, error: null }));
+
+    const out = await figs.figureBlocksFor('Grade 9', 'Physics', 7, 'Laws Reflection', {}, 3, 'Reflection of Light');
+    expect(mockDownload.mock.calls.map((c) => c[0]).sort()).toEqual(['figures/physics/ch-11.json', 'figures/physics/ch-25.json']);
+    expect(out).toEqual([{
+      type: 'image',
+      url: 'https://proj.supabase.co/storage/v1/object/public/isc-books/figures/physics/ch-25/25-4.jpg',
+      caption: 'Figure 25.4: The law of reflection states that the angle of reflection equals the angle of incidence. (OpenStax College Physics, CC BY 4.0)',
+      alt_text: 'The law of reflection states that the angle of reflection equals the angle of incidence.',
+    }]);
+  });
+
+  test('subjects with no open book (Geography, Maths, English…) never look in storage', async () => {
+    expect(await figs.figureBlocksFor('Grade 9', 'Geography', 1, 'Maps', {}, 3, 'Maps')).toEqual([]);
+    expect(await figs.figureBlocksFor('Grade 6', 'Mathematics', 1, 'Numbers', {})).toEqual([]);
+    expect(mockList).not.toHaveBeenCalled();
+  });
+
+  test('no pictures without a storage URL, a stored list or a readable list', async () => {
     mockList.mockResolvedValue({ data: [], error: null });
     expect(await figs.figureBlocksFor('Grade 10', 'Physics', 1, 'x', {})).toEqual([]);
     expect(await figs.figureBlocksFor('Grade 11', 'Physics', 10, 'Pressure in Fluids', {})).toEqual([]);

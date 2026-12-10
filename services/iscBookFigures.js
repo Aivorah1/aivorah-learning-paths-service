@@ -8,6 +8,10 @@
  *   figures/<book>/ch-NN.json  { book, chapter, credit, figures: [{ file, figure, caption, page }] }
  *   figures/<book>/ch-NN/<N-M>.jpg
  * A topic gets the figures whose captions are about it, each captioned with its CC BY credit.
+ *
+ * ICSE Class 6-10 (and the few ISC chapters the map leaves out) have no chapter of these books of their own, so a
+ * Physics, Chemistry or Biology topic there looks through every figure of the matching book instead, with a stricter
+ * test: two words of the topic or its chapter title, weighted by how rare they are in the book's captions.
  */
 const path = require('path');
 const { chapterBook, publicUrl, filesIn, _data } = require('./iscOpenBooks');
@@ -139,7 +143,9 @@ function chapterFigures(pages, chapter) {
 
 const STOP = new Set(('the and for with from this that these those into their there which what when where how its are was were has have '
   + 'been being than then them they you your our can will may also each such other some more most many much very only one two '
-  + 'figure fig shows shown show image photo credit modification work part parts example examples using used use called').split(' '));
+  + 'figure fig shows shown show image photo credit modification work part parts example examples using used use called '
+  + 'structure main type types different common process notice note here see seen right left top bottom shape form forms simple basic '
+  + 'study introduction lab preparation factor factors principle condition first second third four five six seven eight nine ten').split(' '));
 // Plural, -ing, -ed and a final e are dropped, so "pipes", "pipe" and "piped" are one word.
 const stem = (w) => w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1').replace(/(?:ing|ed)$/, '').replace(/e$/, '');
 function wordSet(...texts) {
@@ -183,6 +189,43 @@ function pickFigures(figures, topic, payload, max = 3) {
     .map((x) => x.f);
 }
 
+/**
+ * Figures of a whole book for a topic that has no chapter of it: only a caption sharing at least two words with the
+ * topic name or its chapter title counts, each word weighted by how rare it is among the book's captions (a topic
+ * word 3, a chapter-title word 2, a lesson word 1), and the total must reach 12.
+ */
+function pickBookFigures(figures, topic, chapterTitle, payload, max = 3) {
+  const list = (figures || []).filter((f) => f && f.caption);
+  const df = new Map();
+  for (const f of list) for (const w of wordSet(f.caption)) df.set(w, (df.get(w) || 0) + 1);
+  const idf = (w) => Math.log(list.length / (1 + (df.get(w) || 0)));
+  const topicWords = wordSet(topic);
+  const chapterWords = wordSet(chapterTitle);
+  const lesson = wordSet(lessonText(payload));
+  return list
+    .map((f, i) => {
+      let score = 0;
+      let keys = 0;
+      for (const w of wordSet(f.caption)) {
+        const k = topicWords.has(w) ? 3 : chapterWords.has(w) ? 2 : 0;
+        if (k) keys += 1;
+        score += (k || (lesson.has(w) ? 1 : 0)) * idf(w);
+      }
+      return { f, i, score, keys };
+    })
+    .filter((x) => x.keys >= 2 && x.score >= 12)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, max)
+    .map((x) => x.f);
+}
+
+// The open book for a school subject (Physics -> physics), or null.
+function bookForSubject(subject) {
+  const key = String(subject || '').trim().toLowerCase();
+  const book = _data().books[key];
+  return book ? { bookKey: key, book } : null;
+}
+
 async function manifestFor(bookKey, chapter) {
   const p = manifestPath(bookKey, chapter);
   const hit = manifests.get(p);
@@ -205,16 +248,21 @@ async function manifestFor(bookKey, chapter) {
  * Picture blocks for one ISC topic, as the Learn tab draws them ({ type: 'image', url, caption, alt_text }), with the
  * CC BY credit in each caption; [] when the chapter has no open book or no figure fits the topic.
  */
-async function figureBlocksFor(grade, subject, chapter, topic, payload, max = 3) {
+async function figureBlocksFor(grade, subject, chapter, topic, payload, max = 3, chapterTitle = '') {
+  if (!publicUrl('x')) return [];
   const found = chapterBook(grade, subject, chapter);
-  if (!found || !publicUrl('x')) return [];
-  const all = [];
-  for (const n of found.openstaxChapters) {
-    const m = await manifestFor(found.bookKey, n);
-    for (const f of m?.figures || []) if (f && f.file && f.caption) all.push(f);
-  }
-  const credit = figureCredit(found.book);
-  return pickFigures(all, topic, payload, max).map((f) => ({
+  const whole = found ? null : bookForSubject(subject);
+  const source = found || whole;
+  if (!source) return [];
+  // An ISC chapter reads its own OpenStax chapters; any other topic reads every chapter list stored for the book.
+  const chapters = found
+    ? found.openstaxChapters
+    : [...(await filesIn(figureFolder(whole.bookKey)))].map((n) => /^ch-(\d+)\.json$/.exec(n)).filter(Boolean).map((m) => Number(m[1]));
+  const lists = await Promise.all(chapters.map((n) => manifestFor(source.bookKey, n)));
+  const all = lists.flatMap((m) => m?.figures || []).filter((f) => f && f.file && f.caption);
+  const credit = figureCredit(source.book);
+  const picked = found ? pickFigures(all, topic, payload, max) : pickBookFigures(all, topic, chapterTitle, payload, max);
+  return picked.map((f) => ({
     type: 'image',
     url: publicUrl(f.file),
     caption: `Figure ${f.figure}: ${f.caption} (${credit})`,
@@ -232,6 +280,7 @@ module.exports = {
   chapterFigures,
   shortCaption,
   pickFigures,
+  pickBookFigures,
   lessonText,
   figureBlocksFor,
   _manifests: manifests,
