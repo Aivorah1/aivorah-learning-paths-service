@@ -66,6 +66,13 @@ Runs on `PORT` (default `3014`).
   Whisper), `POST tts` (ElevenLabs, shipped passages only, cached on
   Cloudinary). Needs `GROQ_API_KEY`, `ELEVENLABS_API_KEY` and the
   `read_aloud_levels` / `read_aloud_sessions` tables (aivorah-db `0008`).
+- `POST /lesson-narration/speech` `{ text }` — Learning Path lesson "Listen"
+  narration, one sentence at a time (signed-in student only, max 1200 chars,
+  600 requests/hour per student). ElevenLabs voice `EL_VOICE_LISTEN` (needs
+  `ELEVENLABS_API_KEY` too); audio + word timings cached on Cloudinary under
+  `aivorah/audio/listen/`, keyed by voice + model + text, so a new voice ID
+  re-voices every line. 503 when not configured: the app then uses the
+  browser voice.
 - `/practice-followup/*` — **Practise This Skill** (`routes/practiceFollowup.js`,
   Firebase ID token; needs the `practice_followups` /
   `practice_followup_responses` tables from aivorah-db `0030`). Follow-up
