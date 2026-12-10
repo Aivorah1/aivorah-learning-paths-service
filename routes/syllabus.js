@@ -594,6 +594,20 @@ router.get('/topic-by-name/resources', async (req, res) => {
       }
     }
 
+    // ICSE Listen, the CBSE way: without a saved script, the lesson's own blocks are read line by line by the
+    // Narrator, following the study-book section, with the lesson's tables and diagrams on the "See It" board.
+    if (board && explanation && explanation.status === 'READY' && explanation.payload
+      && !(Array.isArray(explanation.payload.listenScript) && explanation.payload.listenScript.length)) {
+      try {
+        const { boardListenScript } = require('../services/curriculum/boardListenScript');
+        const p = explanation.payload;
+        const listenScript = boardListenScript(p, { subject, page: p.bookUrl ? p.pdfPage : undefined });
+        if (listenScript.length) explanation.payload = { ...p, listenScript };
+      } catch (e) {
+        console.error('[syllabus/topic-by-name/resources] listen script error:', e.message);
+      }
+    }
+
     res.json({ ok: true, resources });
   } catch (err) {
     console.error('[syllabus/topic-by-name/resources] error:', err.message);

@@ -563,6 +563,68 @@ describe('GET /teacher/syllabus/topic-by-name/resources (Bug #8)', () => {
 
       expect(res.body.resources[0]).toMatchObject({ status: 'COMING_SOON', payload: null });
     });
+
+    // ICSE Listen, like CBSE: a narrated script (lines + the study-book page) with the lesson's own visuals.
+    test('ICSE topic with study material: Listen script read by the Narrator at the study-book section, with its table', async () => {
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', sourceTier: 'MAPPED_OER', payload: { intro: 'स्वर: वे वर्ण।', body: ['भाग'] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({
+        whatYoullLearn: ['स्वर'],
+        contentType: 'language',
+        blocks: [
+          { type: 'overview', text: 'क्या आप जानते हैं?' },
+          { type: 'explanation', text: 'स्वर अपने-आप बोले जाते हैं। जैसे अ, आ।' },
+          { type: 'table', caption: 'हिंदी स्वर', headers: ['स्वर'], rows: [['अ'], ['आ']] },
+        ],
+      });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 1', subject: 'Hindi', topic: 'स्वर (Vowels)',
+      });
+
+      const p = res.body.resources[0].payload;
+      expect(p.bookUrl).toMatch(/\/icse\/book\?grade=Grade\+1&subject=Hindi&chapter=1$/);
+      expect(p.pdfPage).toBe(1);
+      expect(p.listenScript).toEqual([
+        { card: null, heading: 'परिचय', text: 'क्या आप जानते हैं?', lines: [{ speaker: 'Narrator', text: 'क्या आप जानते हैं?', page: 1 }] },
+        {
+          card: null,
+          heading: 'आइए समझें',
+          text: 'स्वर अपने-आप बोले जाते हैं। जैसे अ, आ।',
+          lines: [{ speaker: 'Narrator', text: 'स्वर अपने-आप बोले जाते हैं।', page: 1 }, { speaker: 'Narrator', text: 'जैसे अ, आ।', page: 1 }],
+          visual: { kind: 'table', title: 'हिंदी स्वर', headers: ['#', 'स्वर'], rows: [['1', 'अ'], ['2', 'आ']] },
+        },
+      ]);
+    });
+
+    test('ICSE: a saved Listen script is kept, never rebuilt', async () => {
+      const saved = [{ card: null, heading: 'Saved', text: 'Saved line.', lines: [{ speaker: 'Narrator', text: 'Saved line.' }] }];
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'x', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({ whatYoullLearn: ['x'], blocks: [{ type: 'explanation', text: 'Other.' }], listenScript: saved });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 1', subject: 'Hindi', topic: 'स्वर (Vowels)',
+      });
+
+      expect(res.body.resources[0].payload.listenScript).toEqual(saved);
+    });
+
+    test('CBSE lessons are untouched: no Listen script is built for them', async () => {
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'raw intro text', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({ whatYoullLearn: ['x'], blocks: [{ type: 'explanation', text: 'Simplified.' }], contentType: 'theory' });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'CBSE', grade: 'Grade 11', subject: 'Accountancy', topic: 'Meaning of Accounting',
+      });
+
+      expect(res.body.resources[0].payload.blocks).toEqual([{ type: 'explanation', text: 'Simplified.' }]);
+      expect(res.body.resources[0].payload).not.toHaveProperty('listenScript');
+    });
   });
 });
 
