@@ -604,6 +604,23 @@ router.get('/topic-by-name/resources', async (req, res) => {
           pdfPage: place.index,
         };
       }
+      // Pictures, the CBSE way: the open book's own figures that fit this topic go between the Learn text (and so
+      // onto Listen's "See It" board below), each with its CC BY credit.
+      const blocks = explanation.payload.blocks;
+      if (place && Array.isArray(blocks) && blocks.length && !blocks.some((b) => b && b.type === 'image')) {
+        try {
+          const { figureBlocksFor } = require('../services/iscBookFigures');
+          const figures = await figureBlocksFor(grade, place.book.subject, place.chapter.chapter, topic, explanation.payload);
+          if (figures.length) {
+            const { learnWithVisuals } = require('../services/curriculum/unitContentSections');
+            const learn = learnWithVisuals({ whatYoullLearn: explanation.payload.whatYoullLearn, blocks },
+              figures.map((f) => ({ visual: { kind: 'image', url: f.url, caption: f.caption } })));
+            explanation.payload = { ...explanation.payload, blocks: learn.blocks };
+          }
+        } catch (e) {
+          console.error('[syllabus/topic-by-name/resources] book figures error:', e.message);
+        }
+      }
     }
 
     // ICSE Listen, the CBSE way: without a saved script, the lesson's own blocks are read line by line by the

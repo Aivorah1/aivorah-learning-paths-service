@@ -1,7 +1,7 @@
 name: ISC open textbooks
 
-# Builds the ISC Class 11-12 Physics / Chemistry / Biology chapter PDFs from the CC BY OpenStax books
-# (scripts/isc-open-books.cjs). A pull request that changes the map or the script runs check mode (no secrets, nothing
+# Builds the ISC Class 11-12 Physics / Chemistry / Biology chapter PDFs and figure pictures from the CC BY OpenStax
+# books (scripts/isc-open-books.cjs). A pull request that changes the map or the script runs check mode (no secrets, nothing
 # uploaded). Publish mode is manual and stores the PDFs in the public Supabase bucket `isc-books`.
 on:
   pull_request:
@@ -9,6 +9,7 @@ on:
       - 'data/isc-open-books.json'
       - 'scripts/isc-open-books.cjs'
       - 'services/iscOpenBooks.js'
+      - 'services/iscBookFigures.js'
       - '.github/workflows/isc-open-books.yml'
   workflow_dispatch:
     inputs:
@@ -20,6 +21,9 @@ on:
       books:
         description: 'Books to build (comma list of physics, chemistry, biology; empty = all)'
         default: ''
+      parts:
+        description: 'What to build: pdfs, figures or pdfs,figures'
+        default: 'pdfs,figures'
 
 concurrency:
   group: isc-open-books-${{ github.ref }}
@@ -28,7 +32,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       SUPABASE_URL: ${{ inputs.mode == 'publish' && secrets.CONTENT_SUPABASE_URL || '' }}
       SUPABASE_SERVICE_KEY: ${{ inputs.mode == 'publish' && secrets.CONTENT_SUPABASE_SERVICE_KEY || '' }}
@@ -39,13 +43,15 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - run: npm ci
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qpdf ghostscript
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qpdf ghostscript poppler-utils
       - name: Build (and upload in publish mode)
         env:
           MODE: ${{ inputs.mode }}
           BOOKS: ${{ inputs.books }}
+          PARTS: ${{ inputs.parts }}
         run: |
           set -- --cache "$RUNNER_TEMP/isc-books"
           if [ -n "$BOOKS" ]; then set -- "$@" --books "$BOOKS"; fi
+          if [ -n "$PARTS" ]; then set -- "$@" --parts "$PARTS"; fi
           if [ "$MODE" = "publish" ]; then set -- "$@" --write; fi
           node scripts/isc-open-books.cjs "$@"

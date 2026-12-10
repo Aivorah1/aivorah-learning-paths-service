@@ -174,6 +174,6 @@ function titleMatches(bookmarkTitle, expected) {
 }
 
 module.exports = {
-  chapterPath, chapterBook, allChapterBooks, publicUrl, openBookFor, findChapters, chapterProblems, flattenOutlines, titleMatches,
+  chapterPath, chapterBook, allChapterBooks, publicUrl, filesIn, openBookFor, findChapters, chapterProblems, flattenOutlines, titleMatches,
   _data: data, _listed: listed,
 };

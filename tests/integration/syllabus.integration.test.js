@@ -2,6 +2,7 @@
 // Supabase and the syllabus-map/resourceResolver services are mocked.
 
 const mockStorageList = jest.fn(async () => ({ data: [], error: null }));
+const mockStorageDownload = jest.fn(async () => ({ data: null, error: { message: 'not found' } }));
 jest.mock('../../services/supabase', () => {
   const chain = {
     select: jest.fn().mockReturnThis(),
@@ -12,7 +13,7 @@ jest.mock('../../services/supabase', () => {
   return {
     from: jest.fn(() => chain),
     _chain: chain,
-    storage: { from: jest.fn(() => ({ list: (...a) => mockStorageList(...a) })) },
+    storage: { from: jest.fn(() => ({ list: (...a) => mockStorageList(...a), download: (...a) => mockStorageDownload(...a) })) },
   };
 });
 
@@ -51,9 +52,10 @@ jest.mock('../../services/curriculum/mathTutorSections', () => ({
 }));
 
 const mockUnitContentForTopic = jest.fn();
+const mockLearnWithVisuals = jest.fn((learn) => learn);
 jest.mock('../../services/curriculum/unitContentSections', () => ({
   unitContentForTopic: (...args) => mockUnitContentForTopic(...args),
-  learnWithVisuals: (learn) => learn,
+  learnWithVisuals: (...args) => mockLearnWithVisuals(...args),
 }));
 
 const mockSectionsByPdf = jest.fn();
@@ -640,6 +642,61 @@ describe('GET /teacher/syllabus/topic-by-name/resources (Bug #8)', () => {
       expect(p.bookCredit).toMatch(/^Chapters 11, 12 of College Physics by .*CC BY 4\.0/);
       expect(p.bookCreditUrl).toBe('https://openstax.org/details/books/college-physics');
       expect(p.pdfPage).toBe(1);
+    });
+
+    test('ISC science: the open book\'s figures about the topic go into Learn and onto the See It board, with credit', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      require('../../services/iscBookFigures')._manifests.clear();
+      syllabusRoute.__resetEnrichState();
+      mockStorageList.mockImplementation(async (folder) => ({
+        data: folder === 'grade11/physics' ? [{ name: 'chapter-10.pdf' }] : folder === 'figures/physics' ? [{ name: 'ch-11.json' }] : [],
+        error: null,
+      }));
+      const manifest = {
+        book: 'physics',
+        chapter: 11,
+        figures: [
+          { file: 'figures/physics/ch-11/11-2.jpg', figure: '11.2', caption: 'A fluid exerts pressure on every wall of its container.', page: 3 },
+          { file: 'figures/physics/ch-11/11-9.jpg', figure: '11.9', caption: 'A stamp on an envelope.', page: 9 },
+        ],
+      };
+      mockStorageDownload.mockImplementation(async (p) => (p === 'figures/physics/ch-11.json'
+        ? { data: { text: async () => JSON.stringify(manifest) }, error: null }
+        : { data: null, error: { message: 'not found' } }));
+      mockLearnWithVisuals.mockImplementationOnce(jest.requireActual('../../services/curriculum/unitContentSections').learnWithVisuals);
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Fluids flow.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({
+        whatYoullLearn: ['Pressure in fluids'],
+        blocks: [
+          { type: 'overview', text: 'Fluids push on walls.' },
+          { type: 'explanation', text: 'Pressure is force per area.' },
+        ],
+      });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 11', subject: 'Physics', topic: 'Mechanical Properties of Fluids',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+      mockStorageList.mockReset();
+      mockStorageList.mockResolvedValue({ data: [], error: null });
+      mockStorageDownload.mockReset();
+
+      const p = res.body.resources[0].payload;
+      const picture = {
+        type: 'image',
+        url: 'https://proj.supabase.co/storage/v1/object/public/isc-books/figures/physics/ch-11/11-2.jpg',
+        caption: 'Figure 11.2: A fluid exerts pressure on every wall of its container. (OpenStax College Physics, CC BY 4.0)',
+      };
+      expect(p.blocks).toEqual([
+        { type: 'overview', text: 'Fluids push on walls.' },
+        picture,
+        { type: 'explanation', text: 'Pressure is force per area.' },
+      ]);
+      expect(p.listenScript.some((s) => s.visual && s.visual.kind === 'image' && s.visual.url === picture.url)).toBe(true);
     });
 
     test('ISC science without its PDF in storage keeps the ICSE study book', async () => {
