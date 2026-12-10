@@ -2,7 +2,7 @@ jest.mock('cloudinary', () => ({ v2: { config: jest.fn(), uploader: { upload: je
 
 const cloudinary = require('cloudinary').v2;
 const { transcribe, vocabularyHint, looksHallucinated, extensionFor } = require('../../services/readAloud/whisper');
-const { speechFor, alignmentToWordTimings, cacheKey } = require('../../services/readAloud/tts');
+const { speechFor, lessonSpeechFor, alignmentToWordTimings, cacheKey, lessonCacheKey } = require('../../services/readAloud/tts');
 
 const realFetch = global.fetch;
 const env = { ...process.env };
@@ -93,5 +93,44 @@ describe('tts', () => {
     process.env.ELEVENLABS_API_KEY = 'el-test';
     global.fetch.mockResolvedValueOnce({ ok: false }).mockResolvedValueOnce({ ok: false, status: 401, text: async () => 'bad key' });
     await expect(speechFor(text)).rejects.toThrow('ElevenLabs 401: bad key');
+  });
+});
+
+describe('lesson narration voice', () => {
+  const text = 'Plants make their own food.';
+  beforeEach(() => { process.env.EL_VOICE_LISTEN = 'clone-voice-1'; });
+  afterEach(() => { delete process.env.EL_VOICE_LISTEN; });
+
+  test('keys the cache by voice and model, apart from Read Aloud audio', () => {
+    const key = lessonCacheKey(text, 'clone-voice-1', 'eleven_turbo_v2_5');
+    expect(key).toMatch(/^listen\/[0-9a-f]{20}$/);
+    expect(lessonCacheKey(text, 'other-voice', 'eleven_turbo_v2_5')).not.toBe(key);
+    expect(lessonCacheKey(text, 'clone-voice-1', 'eleven_multilingual_v2')).not.toBe(key);
+    expect(key).not.toContain(cacheKey(text));
+  });
+
+  test('speaks a new line in the EL_VOICE_LISTEN voice and caches it under listen/', async () => {
+    global.fetch
+      .mockResolvedValueOnce({ ok: false })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ audio_base64: Buffer.from('mp3').toString('base64'), alignment: null }) });
+    cloudinary.uploader.upload.mockResolvedValueOnce({ secure_url: 'https://cdn/l.mp3' });
+    const res = await lessonSpeechFor(text);
+    expect(res).toEqual({ audioUrl: 'https://cdn/l.mp3', wordTimings: null, cached: false });
+    expect(global.fetch.mock.calls[0][0]).toBe(`https://res.cloudinary.com/demo/video/upload/aivorah/audio/${lessonCacheKey(text, 'clone-voice-1')}.mp3`);
+    expect(global.fetch.mock.calls[1][0]).toBe('https://api.elevenlabs.io/v1/text-to-speech/clone-voice-1/with-timestamps');
+    expect(cloudinary.uploader.upload.mock.calls[0][1].public_id).toBe(`aivorah/audio/${lessonCacheKey(text, 'clone-voice-1')}`);
+  });
+
+  test('shares one call between requests for the same line', async () => {
+    global.fetch.mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false });
+    const [a, b] = await Promise.all([lessonSpeechFor(text), lessonSpeechFor(text)]);
+    expect(a).toBe(b);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('refuses when no lesson voice is set', async () => {
+    delete process.env.EL_VOICE_LISTEN;
+    await expect(lessonSpeechFor(text)).rejects.toThrow('Lesson narration voice is not configured');
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

@@ -19,6 +19,8 @@ app.use('/teacher-curriculum', require('./routes/teacherCurriculum'));
 app.use('/teacher-subject-edits', require('./routes/teacherSubjectEdits'));
 app.use('/student/learning-paths', require('./routes/studentLearningPath'));
 app.use('/read-aloud', require('./routes/readAloud'));
+// Learning Path lesson "Listen" narration in the lesson voice.
+app.use('/lesson-narration', require('./routes/lessonNarration'));
 // Explain This Question / Practise This Skill per wrong question (before the /:id routes).
 app.use('/practice-followup', require('./routes/practiceQuestion'));
 app.use('/practice-followup', require('./routes/practiceFollowup'));

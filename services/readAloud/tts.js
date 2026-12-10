@@ -1,4 +1,5 @@
-// "Listen first" narration: ElevenLabs speech + per-word timings, cached on Cloudinary.
+// ElevenLabs speech + per-word timings, cached on Cloudinary: Read Aloud "Listen first"
+// narration (speechFor) and the Learning Path lesson "Listen" tab (lessonSpeechFor).
 const crypto = require('crypto');
 const cloudinary = require('cloudinary').v2;
 const { splitWords } = require('./wordMatching');
@@ -15,6 +16,18 @@ const VOICE_SETTINGS = { stability: 0.75, similarity_boost: 0.78, style: 0.45, u
 // Same key and Cloudinary ids as the monolith, so audio it already made is reused.
 function cacheKey(text) {
   return crypto.createHash('md5').update(text).digest('hex').slice(0, 16);
+}
+
+// Lesson narration uses its own voice (EL_VOICE_LISTEN). The voice and model are part of the key,
+// so changing either env var makes every lesson line be spoken again in the new voice.
+const LISTEN_VOICE_SETTINGS = { stability: 0.55, similarity_boost: 0.85, style: 0.2, use_speaker_boost: true };
+
+function modelId() {
+  return process.env.ELEVENLABS_MODEL_ID || 'eleven_turbo_v2_5';
+}
+
+function lessonCacheKey(text, voiceId, model = modelId()) {
+  return `listen/${crypto.createHash('md5').update(`${voiceId}|${model}|${text}`).digest('hex').slice(0, 20)}`;
 }
 
 function audioUrl(key) {
@@ -47,14 +60,13 @@ function alignmentToWordTimings(text, alignment) {
   return timings;
 }
 
-async function generateSpeech(text) {
+async function generateSpeech(text, voiceId = VOICE_ID, voiceSettings = VOICE_SETTINGS) {
   const apiKey = process.env.ELEVENLABS_API_KEY || process.env.ELEVENLABS_AIVORAH_KEY;
   if (!apiKey) throw new Error('Narration is not configured');
-  const modelId = process.env.ELEVENLABS_MODEL_ID || 'eleven_turbo_v2_5';
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE_ID}/with-timestamps`, {
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/with-timestamps`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'xi-api-key': apiKey },
-    body: JSON.stringify({ text, model_id: modelId, voice_settings: VOICE_SETTINGS }),
+    body: JSON.stringify({ text, model_id: modelId(), voice_settings: voiceSettings }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
@@ -96,4 +108,27 @@ async function speechFor(text) {
   return { audioUrl: url, wordTimings, cached: false };
 }
 
-module.exports = { speechFor, alignmentToWordTimings, cacheKey };
+// Two students opening the same lesson at once share one ElevenLabs call.
+const inFlight = new Map();
+
+async function lessonSpeechFor(text) {
+  const voiceId = process.env.EL_VOICE_LISTEN;
+  if (!voiceId) throw new Error('Lesson narration voice is not configured');
+  const key = lessonCacheKey(text, voiceId);
+  if (inFlight.has(key)) return inFlight.get(key);
+  const job = (async () => {
+    const cached = await findCached(key);
+    if (cached) return cached;
+    const { buffer, wordTimings } = await generateSpeech(text, voiceId, LISTEN_VOICE_SETTINGS);
+    const url = await saveToCache(key, buffer, wordTimings);
+    return { audioUrl: url, wordTimings, cached: false };
+  })();
+  inFlight.set(key, job);
+  try {
+    return await job;
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+module.exports = { speechFor, lessonSpeechFor, alignmentToWordTimings, cacheKey, lessonCacheKey };
