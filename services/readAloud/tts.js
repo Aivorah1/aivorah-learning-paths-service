@@ -26,6 +26,12 @@ function modelId() {
   return process.env.ELEVENLABS_MODEL_ID || 'eleven_turbo_v2_5';
 }
 
+// Urdu (Arabic script) is read by a model that speaks Urdu; the default turbo model does not.
+const URDU_SCRIPT = /[\u0600-\u06FF]/;
+function lessonModelFor(text) {
+  return URDU_SCRIPT.test(text) ? process.env.ELEVENLABS_URDU_MODEL_ID || 'eleven_v3' : modelId();
+}
+
 function lessonCacheKey(text, voiceId, model = modelId()) {
   return `listen/${crypto.createHash('md5').update(`${voiceId}|${model}|${text}`).digest('hex').slice(0, 20)}`;
 }
@@ -60,13 +66,13 @@ function alignmentToWordTimings(text, alignment) {
   return timings;
 }
 
-async function generateSpeech(text, voiceId = VOICE_ID, voiceSettings = VOICE_SETTINGS) {
+async function generateSpeech(text, voiceId = VOICE_ID, voiceSettings = VOICE_SETTINGS, model = modelId()) {
   const apiKey = process.env.ELEVENLABS_API_KEY || process.env.ELEVENLABS_AIVORAH_KEY;
   if (!apiKey) throw new Error('Narration is not configured');
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/with-timestamps`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'xi-api-key': apiKey },
-    body: JSON.stringify({ text, model_id: modelId(), voice_settings: voiceSettings }),
+    body: JSON.stringify({ text, model_id: model, voice_settings: voiceSettings }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
@@ -114,12 +120,13 @@ const inFlight = new Map();
 async function lessonSpeechFor(text) {
   const voiceId = process.env.EL_VOICE_LISTEN;
   if (!voiceId) throw new Error('Lesson narration voice is not configured');
-  const key = lessonCacheKey(text, voiceId);
+  const model = lessonModelFor(text);
+  const key = lessonCacheKey(text, voiceId, model);
   if (inFlight.has(key)) return inFlight.get(key);
   const job = (async () => {
     const cached = await findCached(key);
     if (cached) return cached;
-    const { buffer, wordTimings } = await generateSpeech(text, voiceId, LISTEN_VOICE_SETTINGS);
+    const { buffer, wordTimings } = await generateSpeech(text, voiceId, LISTEN_VOICE_SETTINGS, model);
     const url = await saveToCache(key, buffer, wordTimings);
     return { audioUrl: url, wordTimings, cached: false };
   })();
