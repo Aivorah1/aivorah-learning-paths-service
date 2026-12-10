@@ -1,0 +1,51 @@
+name: ISC open textbooks
+
+# Builds the ISC Class 11-12 Physics / Chemistry / Biology chapter PDFs from the CC BY OpenStax books
+# (scripts/isc-open-books.cjs). A pull request that changes the map or the script runs check mode (no secrets, nothing
+# uploaded). Publish mode is manual and stores the PDFs in the public Supabase bucket `isc-books`.
+on:
+  pull_request:
+    paths:
+      - 'data/isc-open-books.json'
+      - 'scripts/isc-open-books.cjs'
+      - 'services/iscOpenBooks.js'
+      - '.github/workflows/isc-open-books.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check = download, verify and build, upload nothing; publish = also upload to Supabase'
+        type: choice
+        options: [check, publish]
+        default: check
+      books:
+        description: 'Books to build (comma list of physics, chemistry, biology; empty = all)'
+        default: ''
+
+concurrency:
+  group: isc-open-books-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_URL: ${{ inputs.mode == 'publish' && secrets.CONTENT_SUPABASE_URL || '' }}
+      SUPABASE_SERVICE_KEY: ${{ inputs.mode == 'publish' && secrets.CONTENT_SUPABASE_SERVICE_KEY || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qpdf ghostscript
+      - name: Build (and upload in publish mode)
+        env:
+          MODE: ${{ inputs.mode }}
+          BOOKS: ${{ inputs.books }}
+        run: |
+          set -- --cache "$RUNNER_TEMP/isc-books"
+          if [ -n "$BOOKS" ]; then set -- "$@" --books "$BOOKS"; fi
+          if [ "$MODE" = "publish" ]; then set -- "$@" --write; fi
+          node scripts/isc-open-books.cjs "$@"

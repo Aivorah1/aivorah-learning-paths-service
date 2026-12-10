@@ -582,7 +582,19 @@ router.get('/topic-by-name/resources', async (req, res) => {
     if (board && explanation && explanation.status === 'READY' && explanation.payload) {
       const { topicPlace } = require('../services/icseBooks');
       const place = topicPlace(grade, subject, topic);
+      // ISC science chapters with an open (CC BY) textbook chapter in storage show that PDF instead, from its first page.
+      let openBook = null;
       if (place) {
+        try {
+          const { openBookFor } = require('../services/iscOpenBooks');
+          openBook = await openBookFor(grade, place.book.subject, place.chapter.chapter);
+        } catch (e) {
+          console.error('[syllabus/topic-by-name/resources] open book error:', e.message);
+        }
+      }
+      if (openBook) {
+        explanation.payload = { ...explanation.payload, ...openBook, pdfPage: 1 };
+      } else if (place) {
         const proto = String(req.get('x-forwarded-proto') || req.protocol).split(',')[0];
         const query = new URLSearchParams({ grade, subject: place.book.subject, chapter: String(place.chapter.chapter) });
         explanation.payload = {

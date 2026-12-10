@@ -1,6 +1,7 @@
 // Unit tests for routes/syllabus.js — GET /current, GET /topic/:topicId/resources.
 // Supabase and the syllabus-map/resourceResolver services are mocked.
 
+const mockStorageList = jest.fn(async () => ({ data: [], error: null }));
 jest.mock('../../services/supabase', () => {
   const chain = {
     select: jest.fn().mockReturnThis(),
@@ -8,7 +9,11 @@ jest.mock('../../services/supabase', () => {
     in: jest.fn().mockReturnThis(),
     order: jest.fn(),
   };
-  return { from: jest.fn(() => chain), _chain: chain };
+  return {
+    from: jest.fn(() => chain),
+    _chain: chain,
+    storage: { from: jest.fn(() => ({ list: (...a) => mockStorageList(...a) })) },
+  };
 });
 
 const mockChaptersFor = jest.fn();
@@ -610,6 +615,52 @@ describe('GET /teacher/syllabus/topic-by-name/resources (Bug #8)', () => {
       });
 
       expect(res.body.resources[0].payload.listenScript).toEqual(saved);
+    });
+
+    test('ISC science: the open (CC BY) textbook chapter is the book once its PDF is in storage', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      syllabusRoute.__resetEnrichState();
+      mockStorageList.mockResolvedValueOnce({ data: [{ name: 'chapter-10.pdf' }], error: null });
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Fluids flow.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce(null);
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 11', subject: 'Physics', topic: 'Mechanical Properties of Fluids',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+
+      const p = res.body.resources[0].payload;
+      expect(mockStorageList).toHaveBeenCalledWith('grade11/physics', { limit: 1000 });
+      expect(p.bookUrl).toBe('https://proj.supabase.co/storage/v1/object/public/isc-books/grade11/physics/chapter-10.pdf');
+      expect(p.bookTitle).toBe('OpenStax College Physics, ch. 11, 12 · CC BY 4.0 · free at openstax.org');
+      expect(p.bookCredit).toMatch(/^Chapters 11, 12 of College Physics by .*CC BY 4\.0/);
+      expect(p.bookCreditUrl).toBe('https://openstax.org/details/books/college-physics');
+      expect(p.pdfPage).toBe(1);
+    });
+
+    test('ISC science without its PDF in storage keeps the ICSE study book', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      syllabusRoute.__resetEnrichState();
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Fluids flow.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce(null);
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 11', subject: 'Physics', topic: 'Mechanical Properties of Fluids',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+
+      const p = res.body.resources[0].payload;
+      expect(p.bookUrl).toMatch(/\/icse\/book\?grade=Grade\+11&subject=Physics&chapter=10$/);
+      expect(p.bookTitle).toBe('Physics · ICSE study book');
+      expect(p).not.toHaveProperty('bookCredit');
     });
 
     test('CBSE lessons are untouched: no Listen script is built for them', async () => {
