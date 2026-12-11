@@ -6,17 +6,22 @@ name: Build NCERT end-of-chapter exercises
 #   pilot = the books in `pilot_books`, saved as 'draft' (students do not see them until set to published)
 #   full  = every chapter of the grades below; English-script chapters whose copy matches the book text are
 #           published, the rest are saved as 'needs_review'
+#   chapters = only the chapter files in `pdfs` (e.g. jesc108,ghdv101), split between workers b and c so key 1
+#           stays free for the practice RAG build; same publish rule as full
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'pilot or full'
+        description: 'pilot, full or chapters'
         type: choice
-        options: [pilot, full]
+        options: [pilot, full, chapters]
         default: pilot
       pilot_books:
         description: 'Book codes for pilot mode (comma list)'
         default: 'jesc1'
+      pdfs:
+        description: 'Chapter files for chapters mode (comma list, e.g. jesc108,ghdv101)'
+        default: ''
       group_a:
         description: 'Grades for key 1 (full mode)'
         default: '12,7,5,1'
@@ -63,6 +68,15 @@ jobs:
       - name: Pilot (draft, one worker)
         if: inputs.mode == 'pilot' && matrix.worker == 'a'
         run: node scripts/build-chapter-exercises.cjs --books "${{ inputs.pilot_books }}" --draft --write
+      - name: Chosen chapters (workers b and c, every other chapter each)
+        if: inputs.mode == 'chapters' && matrix.worker != 'a'
+        env:
+          PDFS: ${{ inputs.pdfs }}
+          PART: ${{ matrix.worker == 'b' && '0' || '1' }}
+        run: |
+          MINE=$(node -e "const a=process.env.PDFS.split(',').map((s)=>s.trim()).filter(Boolean);console.log(a.filter((_,i)=>i%2===Number(process.env.PART)).join(','))")
+          if [ -z "$MINE" ]; then echo "no chapters for this worker"; exit 0; fi
+          node scripts/build-chapter-exercises.cjs --pdfs "$MINE" --write
       - name: Full build
         if: inputs.mode == 'full'
         run: node scripts/build-chapter-exercises.cjs --grades "$GRADES" --write

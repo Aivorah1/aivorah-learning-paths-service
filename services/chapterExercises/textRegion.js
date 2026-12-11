@@ -57,8 +57,24 @@ function regionText(bookText) {
   return { text, pages: idx.map((i) => i + 1), truncated };
 }
 
-function buildTextPrompt(u, totalPages, region) {
-  const pdfPrompt = buildExtractPrompt(u, totalPages)
+// Whole-chapter mode: the chapter's pages in order, grouped into parts of at most maxChars (a page longer than that
+// is its own part). Each part is copied on its own and the results joined.
+function chapterParts(bookText, maxChars = MAX_CHARS) {
+  const pages = pagesOf(bookText);
+  const parts = [];
+  let cur = { pages: [], text: '' };
+  pages.forEach((p, i) => {
+    const block = `[Page ${i + 1}]\n${p.replace(/\n{3,}/g, '\n\n').trim()}`;
+    if (cur.pages.length && cur.text.length + block.length + 2 > maxChars) { parts.push(cur); cur = { pages: [], text: '' }; }
+    cur.pages.push(i + 1);
+    cur.text = cur.text ? `${cur.text}\n\n${block}` : block;
+  });
+  if (cur.pages.length) parts.push(cur);
+  return parts.map((x) => ({ text: x.text.slice(0, maxChars * 1.5), pages: x.pages, truncated: false }));
+}
+
+function buildTextPrompt(u, totalPages, region, { scope = 'end' } = {}) {
+  const pdfPrompt = buildExtractPrompt(u, totalPages, { scope })
     .replace(/^The attached PDF is/, 'Below is the text layer of')
     .replace('"page": the PDF page the question is on (first attached page = 1).', '"page": the number in the [Page N] marker above the question.');
   return `${pdfPrompt}
@@ -101,6 +117,6 @@ function mergeSections(a, b) {
 }
 
 module.exports = {
-  exercisePages, regionText, buildTextPrompt, lastQuestionNumber, buildContinuePrompt, mergeSections,
+  exercisePages, regionText, chapterParts, buildTextPrompt, lastQuestionNumber, buildContinuePrompt, mergeSections,
   endBlockStart, pagesOf, END_HEADING, NUMBERED_SET, MAX_CHARS,
 };

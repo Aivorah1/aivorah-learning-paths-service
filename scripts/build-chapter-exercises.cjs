@@ -5,13 +5,15 @@
 // Output: out/chapter-exercises/<pdf>.json (resumable) and, with --write, the chapter_exercises table.
 //
 // Usage:
-//   node scripts/build-chapter-exercises.cjs [--env-file ../wt-pts-lp/.env] [--grades 10] [--subjects Science] [--books jesc1]
+//   node scripts/build-chapter-exercises.cjs [--env-file ../wt-pts-lp/.env] [--grades 10] [--subjects Science] [--books jesc1] [--pdfs jesc108,gegp101]
 //        [--limit 3] [--write] [--draft] [--redo] [--text]
 //   node scripts/build-chapter-exercises.cjs --set-status published --books jesc1   (after reviewing a draft pilot)
 // --draft saves every chapter as 'draft' (students do not see it). --redo rebuilds chapters already in the table.
 // Needs GEMINI_API_KEY (or ~/.config/aivorah/gemini_keys.txt, one key per line) and pdftotext (poppler-utils).
 // --text: no Gemini; sends only the exercise pages of the PDF's text layer to Groq (GROQ_API_KEY; models in
 // TEXT_MODELS). English-script books only; others are skipped and left for the PDF mode.
+// --all-questions (text mode): copy every question set in the chapter (e.g. after each reading in the new English
+// readers), part by part; also used automatically when the end of the chapter has no exercise block.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -31,7 +33,7 @@ if (ENV_FILE) {
 }
 require('dotenv').config();
 const { normalizeExercises, verifyAgainstBook, decideStatus, isLatinBook } = require('../services/chapterExercises/shape');
-const { regionText, buildTextPrompt, lastQuestionNumber, buildContinuePrompt, mergeSections } = require('../services/chapterExercises/textRegion');
+const { regionText, chapterParts, buildTextPrompt, lastQuestionNumber, buildContinuePrompt, mergeSections } = require('../services/chapterExercises/textRegion');
 const { chapterList, buildExtractPrompt, toRow } = require('../services/chapterExercises/extract');
 
 const ROOT = path.join(__dirname, '..');
@@ -41,12 +43,16 @@ const WRITE = process.argv.includes('--write');
 const DRAFT = process.argv.includes('--draft');
 const REDO = process.argv.includes('--redo');
 const TEXT = process.argv.includes('--text');
+// Copy every question set in the chapter, not only the end-of-chapter block (text mode).
+const ALL_QUESTIONS = process.argv.includes('--all-questions');
 const LIMIT = Number(arg('--limit') || 0);
 const SET_STATUS = arg('--set-status');
 const FILTER = {
   grades: list('--grades', Number),
   subjects: list('--subjects', (s) => s.toLowerCase()),
   books: list('--books', (s) => s.toLowerCase()),
+  // Single chapters by file name (jesc108 or jesc108.pdf), e.g. the ones still without questions.
+  pdfs: list('--pdfs', (s) => s.toLowerCase()),
 };
 const BOOKS_URL = 'https://aivorah-auth-service-g27s.onrender.com/data/ncert_books/';
 const NCERT_URL = 'https://ncert.nic.in/textbook/pdf/';
@@ -122,9 +128,11 @@ const textRested = {};
 async function groqText(prompt) {
   if (!process.env.GROQ_API_KEY) throw new Error('no GROQ_API_KEY for --text mode');
   let lastErr = '';
+  // Models that refused this prompt as too large: skipped for this prompt only (other chapters still use them).
+  const tooBig = new Set();
   for (let round = 0; round < 8; round += 1) {
     for (const model of TEXT_MODELS) {
-      if ((textRested[model] || 0) > Date.now()) continue;
+      if (tooBig.has(model) || (textRested[model] || 0) > Date.now()) continue;
       const body = { model, messages: [{ role: 'user', content: prompt }], temperature: 0, response_format: { type: 'json_object' }, max_completion_tokens: 3800 };
       if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
       const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -141,7 +149,10 @@ async function groqText(prompt) {
         if (daily && TEXT_MODELS.every((m) => m === model || (textRested[m] || 0) > Date.now() + 1800e3)) throw new Error(`Groq daily limit reached (${model})`);
         const secs = Number((msg.match(/try again in (?:(\d+)m)?([\d.]+)s/) || []).slice(1).reduce((a, x, i) => a + (Number(x) || 0) * (i === 0 ? 60 : 1), 0)) || 20;
         textRested[model] = Date.now() + (daily ? 3600e3 : (secs + 1) * 1000);
-      } else if (r.status === 413 || r.status === 400) textRested[model] = Date.now() + 3600e3; // prompt too big for this model
+      } else if (r.status === 413 || r.status === 400) {
+        tooBig.add(model);
+        if (tooBig.size === TEXT_MODELS.length) throw new Error(`chapter too large for Groq (${lastErr}); needs PDF mode`);
+      }
       else await sleep(3000);
     }
     const wait = Math.min(...TEXT_MODELS.map((m) => textRested[m] || 0)) - Date.now();
@@ -152,18 +163,43 @@ async function groqText(prompt) {
 
 // Text mode: the exercise pages' text to Groq. If the copy stops before the last printed question number, ask for
 // the rest (up to 3 more calls). A malformed reply is asked for again.
+const askText = async (prompt) => {
+  let last;
+  for (let i = 0; i < 3; i += 1) {
+    const r = await groqText(prompt);
+    try { return { ...r, parsed: parseJsonLoose(r.text) }; } catch (e) { last = e; }
+  }
+  throw last;
+};
+
+// Whole-chapter mode (--all-questions, or when the end of the chapter has no exercise block): every question set the
+// chapter prints, e.g. after each reading in the new English readers. The chapter is copied part by part (each part
+// fits Groq's per-minute budget); a part whose answer was cut off is asked to continue.
+// Small parts: a chapter part full of questions needs a long answer, and prompt + answer must fit ~8k tokens a minute.
+const WHOLE_PART_CHARS = 5000;
+async function extractWholeChapter(u, bookText, pages) {
+  let sections = [];
+  const models = new Set();
+  for (const part of chapterParts(bookText, WHOLE_PART_CHARS)) {
+    const base = buildTextPrompt(u, pages, part, { scope: 'all' });
+    let got = await askText(base);
+    models.add(got.model);
+    let copied = normalizeExercises(got.parsed);
+    for (let i = 0; i < 2 && got.finish === 'length' && copied.questionCount; i += 1) {
+      got = await askText(buildContinuePrompt(base, copied));
+      models.add(got.model);
+      copied = normalizeExercises({ sections: mergeSections(copied.sections, normalizeExercises(got.parsed).sections) });
+    }
+    sections = mergeSections(sections, copied.sections);
+  }
+  return { model: `groq:${[...models].join('+')}:all`, key: 0, parsed: { sections } };
+}
+
 async function extractFromText(u, bookText, pages) {
   const region = regionText(bookText);
   const base = buildTextPrompt(u, pages, region);
   const expected = lastQuestionNumber(region.text);
-  const ask = async (prompt) => {
-    let last;
-    for (let i = 0; i < 3; i += 1) {
-      const r = await groqText(prompt);
-      try { return { ...r, parsed: parseJsonLoose(r.text) }; } catch (e) { last = e; }
-    }
-    throw last;
-  };
+  const ask = askText;
   const first = await ask(base);
   let copied = normalizeExercises(first.parsed);
   const models = new Set([first.model]);
@@ -186,7 +222,7 @@ async function save(row) {
 
 async function setStatus(status) {
   if (!['draft', 'needs_review', 'published'].includes(status)) throw new Error(`unknown status ${status}`);
-  if (!FILTER.books && !FILTER.grades) throw new Error('--set-status needs --books or --grades');
+  if (!FILTER.books && !FILTER.grades && !FILTER.pdfs) throw new Error('--set-status needs --books, --grades or --pdfs');
   const pdfs = chapterList(ROOT, FILTER).map((u) => u.pdf);
   const { data, error } = await require('../services/supabase').from('chapter_exercises')
     .update({ status, updated_at: new Date().toISOString() }).in('pdf_file', pdfs).gt('question_count', 0).select('pdf_file');
@@ -236,7 +272,12 @@ async function build() {
     try {
       const t0 = Date.now();
       let got;
-      if (TEXT) got = await extractFromText(u, bookText, pages);
+      if (TEXT && ALL_QUESTIONS) got = await extractWholeChapter(u, bookText, pages);
+      else if (TEXT) {
+        got = await extractFromText(u, bookText, pages);
+        // Nothing at the end of the chapter: the book prints its questions inside the chapter (e.g. after each reading).
+        if (!normalizeExercises(got.parsed).questionCount) got = await extractWholeChapter(u, bookText, pages);
+      }
       else {
         const b64 = fs.readFileSync(p).toString('base64');
         if (b64.length > 19e6) { console.log(`${tag}: skipped (PDF too large for one call)`); totals.failed += 1; continue; }
