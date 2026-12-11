@@ -1,0 +1,58 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 11",
+ "subject": "Informatics Practices",
+ "code": "keip1",
+ "book": "Informatics Practices",
+ "imageSubject": "Informatics Practices",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "keip101.pdf",
+   "title": "Computer System",
+   "bookPath": "grade11/informatics_practices/keip101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "keip102.pdf",
+   "title": "Emerging Trends",
+   "bookPath": "grade11/informatics_practices/keip102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "keip103.pdf",
+   "title": "Brief Overview of Python",
+   "bookPath": "grade11/informatics_practices/keip103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "keip104.pdf",
+   "title": "Working with Lists and Dictionaries",
+   "bookPath": "grade11/informatics_practices/keip104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "keip105.pdf",
+   "title": "Understanding Data",
+   "bookPath": "grade11/informatics_practices/keip105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "keip106.pdf",
+   "title": "Introduction to NumPy",
+   "bookPath": "grade11/informatics_practices/keip106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "keip107.pdf",
+   "title": "Database Concepts",
+   "bookPath": "grade11/informatics_practices/keip107.pdf"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "keip108.pdf",
+   "title": "Introduction to Structured Query Language (SQL)",
+   "bookPath": "grade11/informatics_practices/keip108.pdf"
+  }
+ ]
+}

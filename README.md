@@ -66,6 +66,13 @@ Runs on `PORT` (default `3014`).
   Whisper), `POST tts` (ElevenLabs, shipped passages only, cached on
   Cloudinary). Needs `GROQ_API_KEY`, `ELEVENLABS_API_KEY` and the
   `read_aloud_levels` / `read_aloud_sessions` tables (aivorah-db `0008`).
+- `POST /lesson-narration/speech` `{ text }` — Learning Path lesson "Listen"
+  narration, one sentence at a time (signed-in student only, max 1200 chars,
+  600 requests/hour per student). ElevenLabs voice `EL_VOICE_LISTEN` (needs
+  `ELEVENLABS_API_KEY` too); audio + word timings cached on Cloudinary under
+  `aivorah/audio/listen/`, keyed by voice + model + text, so a new voice ID
+  re-voices every line. 503 when not configured: the app then uses the
+  browser voice.
 - `/practice-followup/*` — **Practise This Skill** (`routes/practiceFollowup.js`,
   Firebase ID token; needs the `practice_followups` /
   `practice_followup_responses` tables from aivorah-db `0030`). Follow-up
@@ -105,6 +112,33 @@ Runs on `PORT` (default `3014`).
   mistake step only when the working shows it. Parent (linked) / teacher
   (linked): `GET /practice-followup/report/students/:studentId` (download data;
   no chat or reasoning text).
+- `/chapter-exercises/*` — **Chapter exercises**: the questions printed at the
+  end of each NCERT chapter, with the book's own headings, numbering, options
+  and sub-parts (`routes/chapterExercises.js`, signed-in student only; needs the
+  `chapter_exercises` / `chapter_exercise_answers` tables from aivorah-db
+  `0035`). `GET :pdfFile` (e.g. `jesc101.pdf`) → the chapter's sections plus the
+  student's latest answer and feedback per question (`404 {code:'not_ready'}`
+  until the chapter is published); `POST :pdfFile/check {questionKey, answer}`
+  (`questionKey` = `<section index>:<number>[<part>]`, e.g. `0:5(a)`) → `{verdict:
+  correct|partly|not_yet|unchecked, feedback}`, checked by the LLM chain against
+  the chapter's built lesson text and saved. `GET /teacher/syllabus/current`
+  marks chapters that have published exercises with `hasExercises: true`.
+  Content is built by `scripts/build-chapter-exercises.cjs` (Gemini reads each
+  chapter PDF; English-script chapters are checked word pair by word pair
+  against the PDF text and published when ≥90% of questions match, everything
+  else is saved as `needs_review`), run in the cloud by the manual workflow
+  `.github/workflows/chapter-exercises-build.yml` (pilot: Class 10 Science
+  `jesc1` as drafts; then `--set-status published --books jesc1`). Without a
+  Gemini key, `--text` copies English-script chapters from the PDF's text layer
+  with Groq (`GROQ_API_KEY`, model `openai/gpt-oss-120b`; only the exercise pages
+  are sent); a chapter is published only when its numbering also runs 1, 2, 3...
+  in every section. Image-only PDFs and Hindi/Urdu books are skipped for the
+  Gemini PDF mode.
+- `GET /papers/pdf?path=<repo path>.pdf` — a Previous Year Paper from the public
+  `aivorah01/indian-curriculum-papers` repo, re-served as an inline PDF
+  (`application/pdf`, `Content-Disposition: inline`) so the website's preview
+  iframe shows it (raw.githubusercontent.com only downloads and forbids
+  framing). Only `.pdf` paths inside that repo; up to 40 MB.
 - `GET /health`
 
 ## Branching

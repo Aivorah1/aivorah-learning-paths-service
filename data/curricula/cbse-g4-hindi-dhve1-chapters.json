@@ -1,0 +1,88 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 4",
+ "subject": "Hindi",
+ "code": "dhve1",
+ "book": "वीणा (Veena)",
+ "imageSubject": "Hindi",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "dhve101.pdf",
+   "title": "चिड़िया का गीत",
+   "bookPath": "grade4/hindi/dhve101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "dhve102.pdf",
+   "title": "बगीचे का घोंघा",
+   "bookPath": "grade4/hindi/dhve102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "dhve103.pdf",
+   "title": "नीम",
+   "bookPath": "grade4/hindi/dhve103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "dhve104.pdf",
+   "title": "हमारा आहार",
+   "bookPath": "grade4/hindi/dhve104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "dhve105.pdf",
+   "title": "आसमान गिरा",
+   "bookPath": "grade4/hindi/dhve105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "dhve106.pdf",
+   "title": "जयपुर से पत्र",
+   "bookPath": "grade4/hindi/dhve106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "dhve107.pdf",
+   "title": "नकली हीरे",
+   "bookPath": "grade4/hindi/dhve107.pdf"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "dhve108.pdf",
+   "title": "ओणम के रंग",
+   "bookPath": "grade4/hindi/dhve108.pdf"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "dhve109.pdf",
+   "title": "मिठाइयों का सम्मेलन",
+   "bookPath": "grade4/hindi/dhve109.pdf"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "dhve110.pdf",
+   "title": "कैमरा",
+   "bookPath": "grade4/hindi/dhve110.pdf"
+  },
+  {
+   "chapter": 11,
+   "pdfFile": "dhve111.pdf",
+   "title": "कविता का कमाल",
+   "bookPath": "grade4/hindi/dhve111.pdf"
+  },
+  {
+   "chapter": 12,
+   "pdfFile": "dhve112.pdf",
+   "title": "शतरंज में मात",
+   "bookPath": "grade4/hindi/dhve112.pdf"
+  },
+  {
+   "chapter": 13,
+   "pdfFile": "dhve113.pdf",
+   "title": "हमारा आदित्य",
+   "bookPath": "grade4/hindi/dhve113.pdf"
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 11",
+ "subject": "Entrepreneurship",
+ "code": "kcen1",
+ "book": "Entrepreneurship (CBSE syllabus 2025-26)",
+ "imageSubject": "Entrepreneurship",
+ "publisher": "CBSE",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "kcen101.pdf",
+   "title": "Entrepreneurship: Concept and Functions"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "kcen102.pdf",
+   "title": "An Entrepreneur"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "kcen103.pdf",
+   "title": "Entrepreneurship Journey"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "kcen104.pdf",
+   "title": "Entrepreneurship as Innovation and Problem Solving"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "kcen105.pdf",
+   "title": "Understanding the Market"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "kcen106.pdf",
+   "title": "Business Finance and Arithmetic"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "kcen107.pdf",
+   "title": "Resource Mobilization"
+  }
+ ]
+}

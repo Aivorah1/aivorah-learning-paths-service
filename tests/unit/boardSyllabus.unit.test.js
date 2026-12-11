@@ -44,8 +44,19 @@ jest.mock('../../services/supabase', () => ({
   },
 }));
 
+// ICSE book data (data/icse-books.json), per test: { "<grade>": { "<subject>": { material, chapters } } }.
+const mockBooks = {};
+jest.mock('../../services/icseBooks', () => ({
+  icseBooks: (grade) => mockBooks[String(grade).match(/(\d+)/)?.[1]] || {},
+  icseBook: (grade, subject) => {
+    const books = mockBooks[String(grade).match(/(\d+)/)?.[1]] || {};
+    const name = Object.keys(books).find((k) => k.toLowerCase() === String(subject).trim().toLowerCase());
+    return name ? { subject: name, ...books[name] } : null;
+  },
+}));
+
 const {
-  isBoardWithoutBooks, boardGradeAliases, gradeNumber, listBoardSubjects, listBoardSyllabus,
+  isBoardWithoutBooks, boardGradeAliases, gradeNumber, examYearFor, listBoardSubjects, listBoardSyllabus,
 } = require('../../services/boardSyllabus');
 
 beforeEach(() => {
@@ -55,6 +66,7 @@ beforeEach(() => {
   mockDb.syllabus_topics = [];
   mockDb.board_syllabus_nodes = [];
   mockScroll.mockResolvedValue({ points: [], next_page_offset: null });
+  for (const k of Object.keys(mockBooks)) delete mockBooks[k];
 });
 
 describe('grade alias resolution', () => {
@@ -63,6 +75,9 @@ describe('grade alias resolution', () => {
     expect(isBoardWithoutBooks(' cambridge ')).toBe(true);
     expect(isBoardWithoutBooks('CBSE')).toBe(false);
     expect(isBoardWithoutBooks('IB PYP')).toBe(false);
+    // ISC (Classes 11-12) and CISCE are the same board as ICSE.
+    expect(isBoardWithoutBooks('ISC')).toBe(true);
+    expect(isBoardWithoutBooks('cisce')).toBe(true);
   });
 
   test('parses Grade N, Class roman numerals, Stage N, IGCSE Year N', () => {
@@ -169,6 +184,59 @@ describe('Cambridge Primary / Lower Secondary strands', () => {
   });
 });
 
+describe('ICSE book subjects (laid out like CBSE)', () => {
+  afterEach(() => { delete mockDb.cisce_curriculum_nodes; });
+  const BIO = { material: ['Biology'], chapters: [
+    { chapter: 1, title: 'Biology - An Introduction', topics: ['Biology - An Introduction', 'Branches Of Biology'] },
+    { chapter: 2, title: 'Basic Biology (Cell and Tissues)', topics: ['Basic Biology (Cell and Tissues)', 'Cell Theory Points'] },
+  ] };
+
+  test('grid: book subjects from their book; official subjects without a book still listed, no duplicates', async () => {
+    const year = examYearFor(9);
+    mockBooks['9'] = { Biology: BIO };
+    mockDb.cisce_curriculum_nodes = [
+      { id: 'u1', grade_label: 'Class IX', programme: 'ICSE', level: 'UNIT', exam_year: year, subject: 'Biology', parent_id: null, ordinal: 1, title: 'Basic Biology' },
+      { id: 'u2', grade_label: 'Class IX', programme: 'ICSE', level: 'UNIT', exam_year: year, subject: 'Cookery', parent_id: null, ordinal: 1, title: 'Food' },
+    ];
+    const subjects = await listBoardSubjects('ICSE', 'Grade 9');
+    expect(subjects.map((s) => [s.subject, s.comingSoon])).toEqual([['Biology', false], ['Cookery', true]]);
+    expect(subjects[0]).toMatchObject({
+      topicCount: 4,
+      units: ['Biology - An Introduction', 'Basic Biology (Cell and Tissues)'],
+      chapters: [{ unitNo: 1, title: 'Biology - An Introduction' }, { unitNo: 2, title: 'Basic Biology (Cell and Tissues)' }],
+    });
+  });
+
+  test('syllabus: a book subject is its chapters in order, every topic a lesson, with its practice key; no outline read', async () => {
+    mockBooks['9'] = { Biology: BIO };
+    // The RAG has practice for chapter 2 only.
+    mockScroll.mockResolvedValueOnce({ points: [{ payload: { chapter_key: 'icse-9-biology-02.pdf' } }], next_page_offset: null });
+    const units = await listBoardSyllabus('ICSE', 'Grade 9', 'biology');
+    expect(units.map((u) => [u.pdfFile, !!u.hasExercises])).toEqual([['icse-9-biology-01.pdf', false], ['icse-9-biology-02.pdf', true]]);
+    const [collection, req] = mockScroll.mock.calls[0];
+    expect(collection).toBe('aivorah_chapter_practice_v1');
+    expect(req.filter.must).toEqual([
+      { key: 'kind', match: { value: 'rubric' } },
+      { key: 'chapter_key', match: { any: ['icse-9-biology-01.pdf', 'icse-9-biology-02.pdf'] } },
+    ]);
+    expect(units.map((u) => [u.unitNo, u.title, u.comingSoon, u.pending])).toEqual([[1, 'Biology - An Introduction', false, false], [2, 'Basic Biology (Cell and Tissues)', false, false]]);
+    expect(units[1].topics).toEqual([
+      { id: 'icse:9:Biology:2:1', name: 'Basic Biology (Cell and Tissues)', kind: 'qdrant', page: '', comingSoon: false },
+      { id: 'icse:9:Biology:2:2', name: 'Cell Theory Points', kind: 'qdrant', page: '', comingSoon: false },
+    ]);
+    expect(mockScroll).toHaveBeenCalledTimes(1);
+    expect(mockCalls).toEqual([]);
+  });
+
+  test('a subject with no book keeps the official outline; Cambridge never reads ICSE books', async () => {
+    mockBooks['9'] = { Biology: BIO };
+    mockDb.syllabus_chapters = [{ id: 'c1', curriculum: 'ICSE', grade: 'Class IX', subject: 'Cookery', unit_no: 1, title: 'Food', school_id: null }];
+    expect((await listBoardSyllabus('ICSE', 'Grade 9', 'Cookery'))[0]).toMatchObject({ title: 'Food' });
+    mockDb.syllabus_chapters = [{ id: 'c2', curriculum: 'Cambridge', grade: 'IGCSE Year 9', subject: 'Biology', unit_no: 1, title: 'Cells', school_id: null }];
+    expect((await listBoardSyllabus('Cambridge', 'Grade 9', 'Biology'))[0]).toMatchObject({ title: 'Cells', comingSoon: true });
+  });
+});
+
 describe('listBoardSyllabus', () => {
   test('chapters + topics from the outline, every topic Coming soon', async () => {
     mockDb.syllabus_chapters = [
@@ -192,18 +260,50 @@ describe('listBoardSyllabus', () => {
     expect(units).toHaveLength(1);
   });
 
-  test('no outline: Qdrant topics grouped into a browsable chapter, Coming soon', async () => {
-    mockScroll.mockResolvedValueOnce({
+  test('ICSE: every syllabus topic opens as a lesson by name; Cambridge stays Coming soon', async () => {
+    mockDb.syllabus_chapters = [
+      { id: 'c1', curriculum: 'ICSE', grade: 'Class VII', subject: 'Biology', unit_no: 1, title: 'Cells', school_id: null },
+      { id: 'c2', curriculum: 'ICSE', grade: 'Class VII', subject: 'Biology', unit_no: 2, title: 'Plants', school_id: null },
+    ];
+    mockDb.syllabus_topics = [
+      { id: 't1', chapter_id: 'c1', topic_order: 0, name: 'Cell Structure' },
+      { id: 't2', chapter_id: 'c1', topic_order: 1, name: 'Tissues' },
+    ];
+    const units = await listBoardSyllabus('ICSE', 'Grade 7', 'Biology');
+    expect(units[0].topics).toEqual([
+      { id: 't1', name: 'Cell Structure', kind: 'qdrant', page: '', comingSoon: false },
+      { id: 't2', name: 'Tissues', kind: 'qdrant', page: '', comingSoon: false },
+    ]);
+    expect(units[0].comingSoon).toBe(false);
+    // A chapter with no listed topics opens as one topic of the same name.
+    expect(units[1]).toMatchObject({ title: 'Plants', comingSoon: false, topics: [expect.objectContaining({ name: 'Plants', kind: 'qdrant', comingSoon: false })] });
+    expect(mockScroll).not.toHaveBeenCalled(); // the outline needs no Qdrant lookup
+
+    mockDb.syllabus_chapters = [{ id: 'c9', curriculum: 'Cambridge', grade: 'IGCSE Year 10', subject: 'Physics', unit_no: 1, title: 'Motion', school_id: null }];
+    const cambridge = await listBoardSyllabus('Cambridge', 'Grade 10', 'Physics');
+    expect(cambridge[0]).toMatchObject({ comingSoon: true, topics: [expect.objectContaining({ comingSoon: true })] });
+  });
+
+  test('no outline: Qdrant topics grouped into chapters (book order); ICSE topics open, Cambridge ones are Coming soon', async () => {
+    const pts = (curriculum, grade) => ({
       points: [
-        { payload: { curriculum: 'ICSE', grade: 'Class VII', subject: 'Biology', topic: 'Cell Structure' } },
-        { payload: { curriculum: 'ICSE', grade: 'Class VII', subject: 'Biology', topic: 'Cell Structure' } },
-        { payload: { curriculum: 'ICSE', grade: 'Class VII', subject: 'Biology', topic: 'Tissues' } },
+        { payload: { curriculum, grade, subject: 'Biology', topic: 'Tissues', unit: 'Tissues', chapter: 2 } },
+        { payload: { curriculum, grade, subject: 'Biology', topic: 'Cell Structure', unit: 'Cells', chapter: 1 } },
+        { payload: { curriculum, grade, subject: 'Biology', topic: 'Cell Structure', unit: 'Cells', chapter: 1 } },
       ],
       next_page_offset: null,
     });
+    mockScroll.mockResolvedValueOnce(pts('ICSE', 'Class VII'));
     const units = await listBoardSyllabus('ICSE', 'Grade 7', 'Biology');
-    expect(units).toHaveLength(1);
-    expect(units[0]).toMatchObject({ unitNo: 1, title: 'Topics', comingSoon: true, pending: false });
-    expect(units[0].topics.map((t) => [t.name, t.comingSoon])).toEqual([['Cell Structure', true], ['Tissues', true]]);
+    expect(units.map((u) => [u.unitNo, u.title, u.comingSoon])).toEqual([[1, 'Cells', false], [2, 'Tissues', false]]);
+    expect(units[0].topics).toEqual([expect.objectContaining({ name: 'Cell Structure', kind: 'qdrant', comingSoon: false })]);
+    // Only the listing fields are read, not each chunk's text.
+    expect(mockScroll.mock.calls[0][1].with_payload).toEqual(['subject', 'topic', 'unit', 'chapter']);
+
+    mockScroll.mockReset();
+    mockScroll.mockResolvedValue({ points: [], next_page_offset: null });
+    mockScroll.mockResolvedValueOnce(pts('Cambridge', 'Stage 7'));
+    const cambridge = await listBoardSyllabus('Cambridge', 'Grade 7', 'Biology');
+    expect(cambridge.every((u) => u.comingSoon && u.topics.every((t) => t.comingSoon))).toBe(true);
   });
 });

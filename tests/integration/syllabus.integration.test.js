@@ -1,6 +1,8 @@
 // Unit tests for routes/syllabus.js — GET /current, GET /topic/:topicId/resources.
 // Supabase and the syllabus-map/resourceResolver services are mocked.
 
+const mockStorageList = jest.fn(async () => ({ data: [], error: null }));
+const mockStorageDownload = jest.fn(async () => ({ data: null, error: { message: 'not found' } }));
 jest.mock('../../services/supabase', () => {
   const chain = {
     select: jest.fn().mockReturnThis(),
@@ -8,7 +10,11 @@ jest.mock('../../services/supabase', () => {
     in: jest.fn().mockReturnThis(),
     order: jest.fn(),
   };
-  return { from: jest.fn(() => chain), _chain: chain };
+  return {
+    from: jest.fn(() => chain),
+    _chain: chain,
+    storage: { from: jest.fn(() => ({ list: (...a) => mockStorageList(...a), download: (...a) => mockStorageDownload(...a) })) },
+  };
 });
 
 const mockChaptersFor = jest.fn();
@@ -46,9 +52,10 @@ jest.mock('../../services/curriculum/mathTutorSections', () => ({
 }));
 
 const mockUnitContentForTopic = jest.fn();
+const mockLearnWithVisuals = jest.fn((learn) => learn);
 jest.mock('../../services/curriculum/unitContentSections', () => ({
   unitContentForTopic: (...args) => mockUnitContentForTopic(...args),
-  learnWithVisuals: (learn) => learn,
+  learnWithVisuals: (...args) => mockLearnWithVisuals(...args),
 }));
 
 const mockSectionsByPdf = jest.fn();
@@ -56,6 +63,11 @@ const mockSectionByTitle = jest.fn();
 jest.mock('../../services/curriculum/bookSections', () => ({
   sectionsByPdf: (...args) => mockSectionsByPdf(...args),
   sectionByTitle: (...args) => mockSectionByTitle(...args),
+}));
+
+const mockPublishedAmong = jest.fn();
+jest.mock('../../services/chapterExercises/store', () => ({
+  publishedAmong: (...args) => mockPublishedAmong(...args),
 }));
 
 const express = require('express');
@@ -75,6 +87,7 @@ beforeEach(() => {
   mockUnitContentForTopic.mockResolvedValue(null);
   mockSectionsByPdf.mockResolvedValue(new Map());
   mockSectionByTitle.mockResolvedValue(null);
+  mockPublishedAmong.mockResolvedValue(new Set()); // no chapter exercises by default
 });
 
 describe('GET /teacher/syllabus/current', () => {
@@ -98,6 +111,34 @@ describe('GET /teacher/syllabus/current', () => {
     expect(u.title).toBe('अहमदनगर का किला');
     expect(u.topics).toEqual([{ name: 'अहमदनगर का किला', kind: 'section', page: 1 }, { name: 'अतीत का भार', kind: 'section', page: 2 }]);
     expect(u.pending).toBe(false);
+  });
+
+  test('a chapter with published end-of-chapter exercises is flagged; others are left as they were', async () => {
+    supabase._chain.order.mockResolvedValueOnce({ data: [], error: null });
+    mockChaptersFor.mockReturnValue([
+      { chapter: 1, title: 'Chemical Reactions and Equations', pdfFile: 'JESC101.pdf', subtopics: [] },
+      { chapter: 2, title: 'Acids, Bases and Salts', pdfFile: 'jesc102.pdf', subtopics: [] },
+    ]);
+    mockPublishedAmong.mockResolvedValue(new Set(['jesc101.pdf']));
+
+    const res = await request(app).get('/teacher/syllabus/current').query({ grade: 'Grade 10', subject: 'Science' });
+
+    expect(mockPublishedAmong).toHaveBeenCalledWith(['JESC101.pdf', 'jesc102.pdf']);
+    expect(res.body.units[0].hasExercises).toBe(true);
+    expect(res.body.units[1]).not.toHaveProperty('hasExercises');
+  });
+
+  test('when the exercises lookup fails, the chapter list still loads', async () => {
+    supabase._chain.order.mockResolvedValueOnce({ data: [], error: null });
+    mockChaptersFor.mockReturnValue([{ chapter: 1, title: 'Light', pdfFile: 'jesc109.pdf', subtopics: [] }]);
+    mockPublishedAmong.mockRejectedValue(new Error('relation "chapter_exercises" does not exist'));
+    jest.spyOn(console, 'error').mockImplementationOnce(() => {});
+
+    const res = await request(app).get('/teacher/syllabus/current').query({ grade: 'Grade 10', subject: 'Science' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.units[0]).toEqual(expect.objectContaining({ unitNo: 1, title: 'Light' }));
+    expect(res.body.units[0]).not.toHaveProperty('hasExercises');
   });
 
   test('chapters with no topics still appear (not silently dropped)', async () => {
@@ -501,6 +542,270 @@ describe('GET /teacher/syllabus/topic-by-name/resources (Bug #8)', () => {
       });
 
       expect(mockGetOrGenerateEnrichment).not.toHaveBeenCalled();
+    });
+
+    test('ICSE topic with no linked material: the AI lesson makes it READY', async () => {
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'COMING_SOON', sourceTier: 'PLACEHOLDER', payload: null },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({ whatYoullLearn: ['The poem'], blocks: [{ type: 'explanation', text: 'Auden wrote…' }], contentType: 'language' });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 9', subject: 'English', topic: 'The Night Mail – W.H. Auden',
+      });
+
+      expect(mockGetOrGenerateEnrichment).toHaveBeenCalledWith({ curriculum: 'ICSE', grade: 'Grade 9', subject: 'English', topic: 'The Night Mail – W.H. Auden' });
+      expect(res.body.resources[0]).toMatchObject({ status: 'READY', sourceTier: 'ORIGINAL_AI', payload: { blocks: [{ type: 'explanation', text: 'Auden wrote…' }] } });
+    });
+
+    test('ICSE topic with no linked material and no AI lesson yet stays Coming soon', async () => {
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'COMING_SOON', sourceTier: 'PLACEHOLDER', payload: null },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce(null);
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 9', subject: 'English', topic: 'The Night Mail – W.H. Auden',
+      });
+
+      expect(res.body.resources[0]).toMatchObject({ status: 'COMING_SOON', payload: null });
+    });
+
+    // ICSE Listen, like CBSE: a narrated script (lines + the study-book page) with the lesson's own visuals.
+    test('ICSE topic with study material: Listen script read by the Narrator at the study-book section, with its table', async () => {
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', sourceTier: 'MAPPED_OER', payload: { intro: 'स्वर: वे वर्ण।', body: ['भाग'] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({
+        whatYoullLearn: ['स्वर'],
+        contentType: 'language',
+        blocks: [
+          { type: 'overview', text: 'क्या आप जानते हैं?' },
+          { type: 'explanation', text: 'स्वर अपने-आप बोले जाते हैं। जैसे अ, आ।' },
+          { type: 'table', caption: 'हिंदी स्वर', headers: ['स्वर'], rows: [['अ'], ['आ']] },
+        ],
+      });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 1', subject: 'Hindi', topic: 'स्वर (Vowels)',
+      });
+
+      const p = res.body.resources[0].payload;
+      expect(p.bookUrl).toMatch(/\/icse\/book\?grade=Grade\+1&subject=Hindi&chapter=1$/);
+      expect(p.pdfPage).toBe(1);
+      expect(p.listenScript).toEqual([
+        { card: null, heading: 'परिचय', text: 'क्या आप जानते हैं?', lines: [{ speaker: 'Narrator', text: 'क्या आप जानते हैं?', page: 1 }] },
+        {
+          card: null,
+          heading: 'आइए समझें',
+          text: 'स्वर अपने-आप बोले जाते हैं। जैसे अ, आ।',
+          lines: [{ speaker: 'Narrator', text: 'स्वर अपने-आप बोले जाते हैं।', page: 1 }, { speaker: 'Narrator', text: 'जैसे अ, आ।', page: 1 }],
+          visual: { kind: 'table', title: 'हिंदी स्वर', headers: ['#', 'स्वर'], rows: [['1', 'अ'], ['2', 'आ']] },
+        },
+      ]);
+    });
+
+    test('ICSE: a saved Listen script is kept, never rebuilt', async () => {
+      const saved = [{ card: null, heading: 'Saved', text: 'Saved line.', lines: [{ speaker: 'Narrator', text: 'Saved line.' }] }];
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'x', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({ whatYoullLearn: ['x'], blocks: [{ type: 'explanation', text: 'Other.' }], listenScript: saved });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 1', subject: 'Hindi', topic: 'स्वर (Vowels)',
+      });
+
+      expect(res.body.resources[0].payload.listenScript).toEqual(saved);
+    });
+
+    test('ISC science: the open (CC BY) textbook chapter is the book once its PDF is in storage', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      syllabusRoute.__resetEnrichState();
+      mockStorageList.mockResolvedValueOnce({ data: [{ name: 'chapter-10.pdf' }], error: null });
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Fluids flow.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce(null);
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 11', subject: 'Physics', topic: 'Mechanical Properties of Fluids',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+
+      const p = res.body.resources[0].payload;
+      expect(mockStorageList).toHaveBeenCalledWith('grade11/physics', { limit: 1000 });
+      expect(p.bookUrl).toBe('https://proj.supabase.co/storage/v1/object/public/isc-books/grade11/physics/chapter-10.pdf');
+      expect(p.bookTitle).toBe('OpenStax College Physics, ch. 11, 12 · CC BY 4.0 · free at openstax.org');
+      expect(p.bookCredit).toMatch(/^Chapters 11, 12 of College Physics by .*CC BY 4\.0/);
+      expect(p.bookCreditUrl).toBe('https://openstax.org/details/books/college-physics');
+      expect(p.pdfPage).toBe(1);
+    });
+
+    test('ISC science: the open book\'s figures about the topic go into Learn and onto the See It board, with credit', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      require('../../services/iscBookFigures')._manifests.clear();
+      syllabusRoute.__resetEnrichState();
+      mockStorageList.mockImplementation(async (folder) => ({
+        data: folder === 'grade11/physics' ? [{ name: 'chapter-10.pdf' }] : folder === 'figures/physics' ? [{ name: 'ch-11.json' }] : [],
+        error: null,
+      }));
+      const manifest = {
+        book: 'physics',
+        chapter: 11,
+        figures: [
+          { file: 'figures/physics/ch-11/11-2.jpg', figure: '11.2', caption: 'A fluid exerts pressure on every wall of its container.', page: 3 },
+          { file: 'figures/physics/ch-11/11-9.jpg', figure: '11.9', caption: 'A stamp on an envelope.', page: 9 },
+        ],
+      };
+      mockStorageDownload.mockImplementation(async (p) => (p === 'figures/physics/ch-11.json'
+        ? { data: { text: async () => JSON.stringify(manifest) }, error: null }
+        : { data: null, error: { message: 'not found' } }));
+      mockLearnWithVisuals.mockImplementationOnce(jest.requireActual('../../services/curriculum/unitContentSections').learnWithVisuals);
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Fluids flow.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({
+        whatYoullLearn: ['Pressure in fluids'],
+        blocks: [
+          { type: 'overview', text: 'Fluids push on walls.' },
+          { type: 'explanation', text: 'Pressure is force per area.' },
+        ],
+      });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 11', subject: 'Physics', topic: 'Mechanical Properties of Fluids',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+      mockStorageList.mockReset();
+      mockStorageList.mockResolvedValue({ data: [], error: null });
+      mockStorageDownload.mockReset();
+
+      const p = res.body.resources[0].payload;
+      const picture = {
+        type: 'image',
+        url: 'https://proj.supabase.co/storage/v1/object/public/isc-books/figures/physics/ch-11/11-2.jpg',
+        caption: 'Figure 11.2: A fluid exerts pressure on every wall of its container. (OpenStax College Physics, CC BY 4.0)',
+      };
+      expect(p.blocks).toEqual([
+        { type: 'overview', text: 'Fluids push on walls.' },
+        picture,
+        { type: 'explanation', text: 'Pressure is force per area.' },
+      ]);
+      expect(p.listenScript.some((s) => s.visual && s.visual.kind === 'image' && s.visual.url === picture.url)).toBe(true);
+    });
+
+    test('ICSE Class 9 Physics: pictures come from the whole open book, matched with the chapter title', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      require('../../services/iscBookFigures')._manifests.clear();
+      syllabusRoute.__resetEnrichState();
+      mockStorageList.mockImplementation(async (folder) => ({ data: folder === 'figures/physics' ? [{ name: 'ch-25.json' }, { name: 'ch-11.json' }] : [], error: null }));
+      const lists = {
+        'figures/physics/ch-25.json': { figures: [{ file: 'figures/physics/ch-25/25-4.jpg', figure: '25.4', caption: 'The law of reflection states that the angle of reflection equals the angle of incidence.' }] },
+        'figures/physics/ch-11.json': { figures: Array.from({ length: 30 }, (_, i) => ({ file: `f${i}.jpg`, figure: `11.${i}`, caption: `Pressure in fluid number ${i}.` })) },
+      };
+      mockStorageDownload.mockImplementation(async (p) => ({ data: { text: async () => JSON.stringify(lists[p]) }, error: null }));
+      mockLearnWithVisuals.mockImplementationOnce(jest.requireActual('../../services/curriculum/unitContentSections').learnWithVisuals);
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Light bounces.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({
+        whatYoullLearn: ['The laws of reflection'],
+        blocks: [{ type: 'overview', text: 'Light bounces off mirrors.' }, { type: 'explanation', text: 'Angles are equal.' }],
+      });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 9', subject: 'Physics', topic: 'Laws Reflection',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+      mockStorageList.mockReset();
+      mockStorageList.mockResolvedValue({ data: [], error: null });
+      mockStorageDownload.mockReset();
+
+      const p = res.body.resources[0].payload;
+      expect(p.bookTitle).toBe('Physics · ICSE study book');
+      expect(p.blocks[1]).toEqual({
+        type: 'image',
+        url: 'https://proj.supabase.co/storage/v1/object/public/isc-books/figures/physics/ch-25/25-4.jpg',
+        caption: 'Figure 25.4: The law of reflection states that the angle of reflection equals the angle of incidence. (OpenStax College Physics, CC BY 4.0)',
+      });
+      expect(p.listenScript.some((s) => s.visual && s.visual.kind === 'image')).toBe(true);
+    });
+
+    test('ICSE Class 7 lesson with only its introduction: pictures go to the Learn gallery (figures) and the Listen board', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      require('../../services/iscBookFigures')._manifests.clear();
+      syllabusRoute.__resetEnrichState();
+      mockStorageList.mockImplementation(async (folder) => ({ data: folder === 'figures/biology' ? [{ name: 'ch-32.json' }, { name: 'ch-11.json' }] : [], error: null }));
+      const lists = {
+        'figures/biology/ch-32.json': { figures: [{ file: 'figures/biology/ch-32/32-20.jpg', figure: '32.20', caption: 'The structures of dicot and monocot seeds are shown.' }] },
+        'figures/biology/ch-11.json': { figures: Array.from({ length: 30 }, (_, i) => ({ file: `f${i}.jpg`, figure: `11.${i}`, caption: `Meiosis picture number ${i}.` })) },
+      };
+      mockStorageDownload.mockImplementation(async (p) => ({ data: { text: async () => JSON.stringify(lists[p]) }, error: null }));
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Monocots have one cotyledon; dicots have two.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce(null);
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 7', subject: 'Biology', topic: 'Monocot Dicot',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+      mockStorageList.mockReset();
+      mockStorageList.mockResolvedValue({ data: [], error: null });
+      mockStorageDownload.mockReset();
+
+      const p = res.body.resources[0].payload;
+      const picture = {
+        url: 'https://proj.supabase.co/storage/v1/object/public/isc-books/figures/biology/ch-32/32-20.jpg',
+        caption: 'Figure 32.20: The structures of dicot and monocot seeds are shown. (OpenStax Biology, CC BY 4.0)',
+      };
+      expect(p.blocks).toBeUndefined();
+      expect(p.figures).toEqual([picture]);
+      expect(p.listenScript[0].visual).toEqual({ kind: 'image', ...picture });
+    });
+
+    test('ISC science without its PDF in storage keeps the ICSE study book', async () => {
+      const oldUrl = process.env.SUPABASE_URL;
+      process.env.SUPABASE_URL = 'https://proj.supabase.co';
+      require('../../services/iscOpenBooks')._listed.clear();
+      syllabusRoute.__resetEnrichState();
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'Fluids flow.', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce(null);
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'ICSE', grade: 'Grade 11', subject: 'Physics', topic: 'Mechanical Properties of Fluids',
+      });
+      process.env.SUPABASE_URL = oldUrl;
+
+      const p = res.body.resources[0].payload;
+      expect(p.bookUrl).toMatch(/\/icse\/book\?grade=Grade\+11&subject=Physics&chapter=10$/);
+      expect(p.bookTitle).toBe('Physics · ICSE study book');
+      expect(p).not.toHaveProperty('bookCredit');
+    });
+
+    test('CBSE lessons are untouched: no Listen script is built for them', async () => {
+      mockResolveResourcesByTopicName.mockResolvedValueOnce([
+        { resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'raw intro text', body: [] } },
+      ]);
+      mockGetOrGenerateEnrichment.mockResolvedValueOnce({ whatYoullLearn: ['x'], blocks: [{ type: 'explanation', text: 'Simplified.' }], contentType: 'theory' });
+
+      const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({
+        curriculum: 'CBSE', grade: 'Grade 11', subject: 'Accountancy', topic: 'Meaning of Accounting',
+      });
+
+      expect(res.body.resources[0].payload.blocks).toEqual([{ type: 'explanation', text: 'Simplified.' }]);
+      expect(res.body.resources[0].payload).not.toHaveProperty('listenScript');
     });
   });
 });

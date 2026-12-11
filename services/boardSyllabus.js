@@ -20,13 +20,17 @@
  * and opening a topic shows "Coming soon" instead of a lesson.
  */
 const { scrollAll, IB_COLLECTION, NCERT_COLLECTION } = require('./qdrant');
+const { isLessonBoard } = require('./curriculumName');
+const { icseBooks, icseBook } = require('./icseBooks');
+const { icseChapterKey } = require('./chapterPractice/shape');
+const { practiceAmong } = require('./chapterPractice/store');
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const ROMAN_TO_NUM = Object.fromEntries(ROMAN.map((r, i) => [r, i]).filter(([r]) => r));
 
 function boardKind(curriculum) {
   const c = String(curriculum || '').trim().toLowerCase();
-  if (c === 'icse') return 'ICSE';
+  if (c === 'icse' || c === 'isc' || c === 'cisce') return 'ICSE';
   if (c === 'cambridge') return 'Cambridge';
   return null;
 }
@@ -262,12 +266,20 @@ async function qdrantTopics(curriculum, grade, subject) {
   ];
   if (subject) must.push({ key: 'subject', match: { value: subject } });
   const collections = boardKind(curriculum) === 'Cambridge' ? [IB_COLLECTION, NCERT_COLLECTION] : [IB_COLLECTION];
-  const results = await Promise.all(collections.map((c) => scrollAll(c, { must }).catch(() => [])));
+  // Only the fields listed here: a class holds thousands of chunks, and their text is not needed.
+  const fields = ['subject', 'topic', 'unit', 'chapter'];
+  const results = await Promise.all(collections.map((c) => scrollAll(c, { must }, fields).catch(() => [])));
   return results.flat()
     .map((p) => p.payload || {})
     .filter((p) => p.subject && looksLikeRealTopicName(p.topic))
-    .map((p) => ({ subject: p.subject, topic: p.topic, unit: p.unit || '' }));
+    .map((p) => ({ subject: p.subject, topic: p.topic, unit: p.unit || '', chapter: Number.isFinite(p.chapter) ? p.chapter : null }));
 }
+
+// ICSE subjects with study material are laid out like CBSE's NCERT books: numbered chapters,
+// each with its section topics (data/icse-books.json). A subject without material (an
+// elective such as Cookery) keeps the official CISCE outline.
+const bookFor = (curriculum, grade, subject) => (boardKind(curriculum) === 'ICSE' ? icseBook(grade, subject) : null);
+const booksFor = (curriculum, grade) => (boardKind(curriculum) === 'ICSE' ? icseBooks(grade) : {});
 
 // "Mathematics Grade 3 Topic Map" is a seeding label, not a chapter name.
 function unitTitle(unit) {
@@ -284,11 +296,23 @@ async function listBoardSubjects(curriculum, grade) {
     dbChapters(curriculum, grade).catch(() => []),
     qdrantTopics(curriculum, grade).catch(() => []),
   ]);
-  // A class with an official CISCE syllabus shows only official subjects; the AI
-  // outline fills in only classes that have none.
+  // A subject with ICSE book material is listed from its book (like a CBSE subject); the
+  // official CISCE syllabus adds the subjects that have none. A class with no official
+  // syllabus at all falls back to the AI outline.
+  const books = booksFor(curriculum, grade);
+  const hasBook = new Set(Object.keys(books).map((s) => s.toLowerCase()));
   const notOfficial = () => official.length === 0;
-  const chapters = [...official, ...aiChapters.filter(notOfficial)];
-  const points = aiPoints.filter(notOfficial);
+  const withoutBook = (c) => !hasBook.has(String(c.subject || '').trim().toLowerCase());
+  const chapters = [...official, ...aiChapters.filter(notOfficial)].filter(withoutBook);
+  const points = aiPoints.filter(notOfficial).filter(withoutBook);
+  const bookCards = Object.entries(books).map(([subject, b]) => ({
+    subject,
+    topicCount: b.chapters.reduce((n, ch) => n + ch.topics.length, 0),
+    topics: b.chapters.flatMap((ch) => ch.topics.map((t) => ({ topic: t, unit: ch.title, description: '' }))),
+    units: b.chapters.map((ch) => ch.title),
+    chapters: b.chapters.map((ch) => ({ unitNo: ch.chapter, title: ch.title })),
+    comingSoon: false,
+  }));
   const bySubject = new Map();
   const entry = (subject) => {
     const key = subject.trim().toLowerCase();
@@ -304,9 +328,8 @@ async function listBoardSubjects(curriculum, grade) {
     const e = entry(p.subject);
     if (!e.topics.has(p.topic)) e.topics.set(p.topic, { topic: p.topic, unit: unitTitle(p.unit), description: '' });
   }
-  return [...bySubject.values()]
+  const outlineCards = [...bySubject.values()]
     .filter((e) => e.chapters.length || e.topics.size)
-    .sort((a, b) => a.subject.localeCompare(b.subject))
     .map((e) => ({
       subject: e.subject,
       topicCount: e.topics.size,
@@ -315,39 +338,73 @@ async function listBoardSubjects(curriculum, grade) {
       chapters: e.chapters,
       comingSoon: true,
     }));
+  return [...bookCards, ...outlineCards].sort((a, b) => a.subject.localeCompare(b.subject));
 }
+
+// Every ICSE topic opens as a lesson (by name, like a Qdrant-only CBSE topic): taught from the ICSE
+// study material linked to it, or from the model's own knowledge where none is (routes/syllabus.js).
+const lessonTopic = (id, name) => ({ id, name, kind: 'qdrant', page: '', comingSoon: false });
 
 /** Chapter → topic tree for one subject — same unit shape as listSyllabus(). */
 async function listBoardSyllabus(curriculum, grade, subject) {
+  // An ICSE book subject: its chapters in book order, each topic a lesson (resolved by subject + topic name).
+  const book = bookFor(curriculum, grade, subject);
+  if (book) {
+    // Each chapter's practice (question bank, illustrations, FAQs, rubric) lives in the RAG under a
+    // PDF-shaped key, so the app's "Practice questions from the textbook" opens it like a CBSE chapter.
+    const keys = book.chapters.map((ch) => icseChapterKey(grade, book.subject, ch.chapter));
+    let ready = new Set();
+    try { ready = await practiceAmong(keys); } catch (e) { console.error('[boardSyllabus] chapter practice unavailable:', e.message); }
+    return book.chapters.map((ch, n) => ({
+      unitNo: ch.chapter,
+      title: ch.title,
+      topics: ch.topics.map((t, i) => lessonTopic(`icse:${gradeNumber(grade)}:${book.subject}:${ch.chapter}:${i + 1}`, t)),
+      comingSoon: false,
+      pending: false,
+      pdfFile: keys[n],
+      ...(ready.has(keys[n]) ? { hasExercises: true } : {}),
+    }));
+  }
   const official = await officialChapters(curriculum, grade, subject).catch(() => []);
   const chapters = official.length ? official : await dbChapters(curriculum, grade, subject).catch(() => []);
   if (chapters.length) {
     // A chapter whose syllabus lists no topics (e.g. CISCE Classes I–VIII) is
     // shown as one topic of the same name; a pending chapter is hidden by the app.
-    return chapters.map((ch, i) => ({
-      unitNo: ch.unitNo,
-      title: ch.title,
-      topics: ch.topics.length
-        ? ch.topics.map((t) => comingSoonTopic(t.id, t.name))
-        : [comingSoonTopic(`board:${curriculum}:${grade}:${subject}:${i + 1}`, ch.title)],
-      comingSoon: true,
-      pending: false,
-    }));
+    const shaped = chapters.map((ch, i) => (ch.topics.length
+      ? ch.topics
+      : [{ id: `board:${curriculum}:${grade}:${subject}:${i + 1}`, name: ch.title }]));
+    const opens = isLessonBoard(curriculum);
+    return chapters.map((ch, i) => {
+      const topics = shaped[i].map((t) => (opens ? lessonTopic(t.id, t.name) : comingSoonTopic(t.id, t.name)));
+      return {
+        unitNo: ch.unitNo,
+        title: ch.title,
+        topics,
+        comingSoon: topics.every((t) => t.comingSoon),
+        pending: false,
+      };
+    });
   }
-  // No outline in the DB: group the Qdrant topics by their unit label.
+  // No outline in the DB: group the Qdrant topics by their unit label, in chapter order.
   const points = await qdrantTopics(curriculum, grade, subject).catch(() => []);
+  const opens = isLessonBoard(curriculum);
   const byUnit = new Map();
   for (const p of points) {
     const title = unitTitle(p.unit);
-    if (!byUnit.has(title)) byUnit.set(title, new Map());
-    const topics = byUnit.get(title);
-    if (!topics.has(p.topic)) topics.set(p.topic, comingSoonTopic(`board:${curriculum}:${grade}:${subject}:${p.topic}`, p.topic));
+    if (!byUnit.has(title)) byUnit.set(title, { chapter: p.chapter, topics: new Map() });
+    const unit = byUnit.get(title);
+    if (unit.chapter == null && p.chapter != null) unit.chapter = p.chapter;
+    const id = `board:${curriculum}:${grade}:${subject}:${p.topic}`;
+    if (!unit.topics.has(p.topic)) unit.topics.set(p.topic, opens ? lessonTopic(id, p.topic) : comingSoonTopic(id, p.topic));
   }
-  return [...byUnit.entries()].map(([title, topics], i) => ({
+  // Numbered chapters first (in book order), then the rest as they came.
+  const units = [...byUnit.entries()].map(([title, u], i) => ({ title, ...u, i }))
+    .sort((a, b) => (a.chapter ?? Infinity) - (b.chapter ?? Infinity) || a.i - b.i);
+  return units.map((u, i) => ({
     unitNo: i + 1,
-    title,
-    topics: [...topics.values()],
-    comingSoon: true,
+    title: u.title,
+    topics: [...u.topics.values()],
+    comingSoon: !opens,
     pending: false,
   }));
 }

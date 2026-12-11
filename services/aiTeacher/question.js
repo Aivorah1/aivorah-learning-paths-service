@@ -34,7 +34,8 @@ Return {"questions":[{"question":"...","answers":["the answer","an accepted vari
 // Curriculum lesson text + images for a topic, from the same index the
 // Learning Paths lesson screen reads. null when unavailable (never invented).
 async function curriculumContent(topic, deps = {}) {
-  if (!topic?.key) return null;
+  // Syllabus topics, and a Learning Paths page's own topic (looked up by its title).
+  if (!topic?.key && !topic?.page) return null;
   const { resolveTopicContent } = deps.qdrant || require('../qdrant');
   const timeout = new Promise((resolve) => setTimeout(() => resolve(null), deps.timeoutMs || 8000));
   let c = null;

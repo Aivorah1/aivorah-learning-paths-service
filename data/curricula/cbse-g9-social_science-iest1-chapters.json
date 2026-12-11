@@ -1,0 +1,64 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 9",
+ "subject": "Social Science",
+ "code": "iest1",
+ "book": "Understanding Society: India and Beyond, Part 1",
+ "imageSubject": "Social Science",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "iest101.pdf",
+   "title": "Understanding Social Science",
+   "bookPath": "grade9/social_science/iest101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "iest102.pdf",
+   "title": "Shaping of the Earth’s Surface",
+   "bookPath": "grade9/social_science/iest102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "iest103.pdf",
+   "title": "Atmosphere and Climate",
+   "bookPath": "grade9/social_science/iest103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "iest104.pdf",
+   "title": "Early Humans and Beginning of Civilisation",
+   "bookPath": "grade9/social_science/iest104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "iest105.pdf",
+   "title": "State and Society up to 1000 CE",
+   "bookPath": "grade9/social_science/iest105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "iest106.pdf",
+   "title": "Democracy",
+   "bookPath": "grade9/social_science/iest106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "iest107.pdf",
+   "title": "Elections",
+   "bookPath": "grade9/social_science/iest107.pdf"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "iest108.pdf",
+   "title": "Building Blocks in Economics: The Problem of Choice",
+   "bookPath": "grade9/social_science/iest108.pdf"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "iest109.pdf",
+   "title": "The Price Puzzle: What Drives the Market",
+   "bookPath": "grade9/social_science/iest109.pdf"
+  }
+ ]
+}

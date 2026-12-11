@@ -1,0 +1,82 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 5",
+ "subject": "Hindi",
+ "code": "ehve1",
+ "book": "वीणा (Veena)",
+ "imageSubject": "Hindi",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "ehve101.pdf",
+   "title": "किरन",
+   "bookPath": "grade5/hindi/ehve101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "ehve102.pdf",
+   "title": "न्याय की कुर्सी",
+   "bookPath": "grade5/hindi/ehve102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "ehve103.pdf",
+   "title": "चाँद का कुरता",
+   "bookPath": "grade5/hindi/ehve103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "ehve104.pdf",
+   "title": "साङकेन",
+   "bookPath": "grade5/hindi/ehve104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "ehve105.pdf",
+   "title": "सुंदरिया",
+   "bookPath": "grade5/hindi/ehve105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "ehve106.pdf",
+   "title": "चतुर चित्रकार",
+   "bookPath": "grade5/hindi/ehve106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "ehve107.pdf",
+   "title": "मेरा बचपन",
+   "bookPath": "grade5/hindi/ehve107.pdf"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "ehve108.pdf",
+   "title": "काजीरंगा राष्ट्रीय उद्यान की यात्रा",
+   "bookPath": "grade5/hindi/ehve108.pdf"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "ehve109.pdf",
+   "title": "न्याय",
+   "bookPath": "grade5/hindi/ehve109.pdf"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "ehve110.pdf",
+   "title": "तीन मछलियाँ",
+   "bookPath": "grade5/hindi/ehve110.pdf"
+  },
+  {
+   "chapter": 11,
+   "pdfFile": "ehve111.pdf",
+   "title": "हमारे ये कलामंदिर",
+   "bookPath": "grade5/hindi/ehve111.pdf"
+  },
+  {
+   "chapter": 12,
+   "pdfFile": "ehve112.pdf",
+   "title": "गंगा की कहानी",
+   "bookPath": "grade5/hindi/ehve112.pdf"
+  }
+ ]
+}

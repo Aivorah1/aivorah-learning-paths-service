@@ -1,0 +1,124 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 1",
+ "subject": "Hindi",
+ "code": "ahsr1",
+ "book": "सारंगी (Sarangi)",
+ "imageSubject": "Hindi",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "ahsr101.pdf",
+   "title": "मीना का परिवार",
+   "bookPath": "grade1/hindi/ahsr101.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "ahsr102.pdf",
+   "title": "दादा-दादी",
+   "bookPath": "grade1/hindi/ahsr102.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "ahsr103.pdf",
+   "title": "रीना का दिन",
+   "bookPath": "grade1/hindi/ahsr103.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "ahsr104.pdf",
+   "title": "रानी भी",
+   "bookPath": "grade1/hindi/ahsr104.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "ahsr105.pdf",
+   "title": "मिठाई",
+   "bookPath": "grade1/hindi/ahsr105.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "ahsr106.pdf",
+   "title": "तीन साथी",
+   "bookPath": "grade1/hindi/ahsr106.pdf"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "ahsr107.pdf",
+   "title": "वाह, मेरे घोड़े!",
+   "bookPath": "grade1/hindi/ahsr107.pdf"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "ahsr108.pdf",
+   "title": "खतरे में साँप",
+   "bookPath": "grade1/hindi/ahsr108.pdf"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "ahsr109.pdf",
+   "title": "आलू की सड़क",
+   "bookPath": "grade1/hindi/ahsr109.pdf"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "ahsr110.pdf",
+   "title": "झूलम-झूली",
+   "bookPath": "grade1/hindi/ahsr110.pdf"
+  },
+  {
+   "chapter": 11,
+   "pdfFile": "ahsr111.pdf",
+   "title": "भुट्टे",
+   "bookPath": "grade1/hindi/ahsr111.pdf"
+  },
+  {
+   "chapter": 12,
+   "pdfFile": "ahsr112.pdf",
+   "title": "फूली रोटी",
+   "bookPath": "grade1/hindi/ahsr112.pdf"
+  },
+  {
+   "chapter": 13,
+   "pdfFile": "ahsr113.pdf",
+   "title": "मेला",
+   "bookPath": "grade1/hindi/ahsr113.pdf"
+  },
+  {
+   "chapter": 14,
+   "pdfFile": "ahsr114.pdf",
+   "title": "बरखा और मेघा",
+   "bookPath": "grade1/hindi/ahsr114.pdf"
+  },
+  {
+   "chapter": 15,
+   "pdfFile": "ahsr115.pdf",
+   "title": "होली",
+   "bookPath": "grade1/hindi/ahsr115.pdf"
+  },
+  {
+   "chapter": 16,
+   "pdfFile": "ahsr116.pdf",
+   "title": "जन्मदिवस पर पेड़ लगाओ",
+   "bookPath": "grade1/hindi/ahsr116.pdf"
+  },
+  {
+   "chapter": 17,
+   "pdfFile": "ahsr117.pdf",
+   "title": "हवा",
+   "bookPath": "grade1/hindi/ahsr117.pdf"
+  },
+  {
+   "chapter": 18,
+   "pdfFile": "ahsr118.pdf",
+   "title": "कितनी प्यारी है ये दुनिया",
+   "bookPath": "grade1/hindi/ahsr118.pdf"
+  },
+  {
+   "chapter": 19,
+   "pdfFile": "ahsr119.pdf",
+   "title": "चाँद का बच्चा",
+   "bookPath": "grade1/hindi/ahsr119.pdf"
+  }
+ ]
+}

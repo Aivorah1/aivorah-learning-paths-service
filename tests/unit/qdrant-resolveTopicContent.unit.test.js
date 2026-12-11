@@ -8,6 +8,11 @@ jest.mock('@qdrant/js-client-rest', () => ({
   QdrantClient: jest.fn().mockImplementation(() => ({ scroll: (...args) => mockScroll(...args) })),
 }));
 
+jest.mock('../../services/icseBooks', () => ({
+  icseBook: (grade, subject) => (/environmental studies/i.test(subject) ? { subject: 'Environmental Studies', material: ['EVS'], chapters: [] } : null),
+  icseBooks: () => ({}),
+}));
+
 const { resolveTopicContent, toQdrantCurriculum } = require('../../services/qdrant');
 
 beforeEach(() => {
@@ -18,6 +23,63 @@ describe('resolveTopicContent', () => {
   test('missing any required arg -> null, no Qdrant call', async () => {
     expect(await resolveTopicContent('NCERT', 'Grade 9', 'English', '')).toBeNull();
     expect(mockScroll).not.toHaveBeenCalled();
+  });
+
+  test('ICSE: reads the study material linked to the official topic, never a CBSE book', async () => {
+    mockScroll.mockResolvedValueOnce({
+      points: [
+        { payload: { content_type: 'explanation', source_id: 'icse-c9-bio-0012', text: 'Plant tissues are…' } },
+        { payload: { content_type: 'explanation', source_id: 'icse-c9-bio-0002', text: 'A tissue is a group of cells…' } },
+      ],
+      next_page_offset: null,
+    });
+    const result = await resolveTopicContent('ICSE', 'Grade 9', 'Biology', 'Tissues: Types of plant and animal tissues.');
+    const [collection, req] = mockScroll.mock.calls[0];
+    expect(collection).toBe('ai_mentor_content');
+    expect(req.filter.must).toEqual([
+      { key: 'curriculum', match: { value: 'ICSE' } },
+      { key: 'grade', match: { value: 'Grade 9' } },
+      { key: 'lesson_keys', match: { value: 'Biology|Tissues: Types of plant and animal tissues.' } },
+    ]);
+    expect(result).toMatchObject({ intro: 'A tissue is a group of cells…', body: ['Plant tissues are…'], pdfFile: null, mapped: true });
+  });
+
+  test('ICSE: a topic with no linked material -> null (stays Coming soon)', async () => {
+    mockScroll.mockResolvedValue({ points: [], next_page_offset: null });
+    expect(await resolveTopicContent('ICSE', 'Grade 9', 'Biology', 'Fertilisation.')).toBeNull();
+  });
+
+  test('ICSE: a book topic is read from its material subject; exercises stay out of the lesson', async () => {
+    mockScroll
+      .mockResolvedValueOnce({ points: [], next_page_offset: null })
+      .mockResolvedValueOnce({ points: [
+        { payload: { content_type: 'exercise', source_id: 'e-3', text: 'Q1. Name two living things.' } },
+        { payload: { content_type: 'explanation', source_id: 'e-2', text: 'Plants make their own food.' } },
+        { payload: { content_type: 'overview', source_id: 'e-1', text: 'Living things grow and breathe.' } },
+      ], next_page_offset: null });
+    const result = await resolveTopicContent('ICSE', 'Grade 1', 'Environmental Studies', 'Living Things');
+    expect(mockScroll.mock.calls[1][1].filter.must).toEqual([
+      { key: 'curriculum', match: { value: 'ICSE' } },
+      { key: 'grade', match: { value: 'Grade 1' } },
+      { key: 'subject', match: { any: ['EVS'] } },
+      { key: 'topic', match: { value: 'Living Things' } },
+    ]);
+    expect(result).toMatchObject({ intro: 'Living things grow and breathe.', body: ['Plants make their own food.'], mapped: true });
+  });
+
+  test('ICSE: the retrieval label on each chunk is not shown in the lesson', async () => {
+    mockScroll.mockResolvedValueOnce({ points: [
+      { payload: { content_type: 'overview', source_id: 'e-1', text: 'English — Class 1 (ICSE) — Chapter 1: The Alphabet and Phonics\nCapital and small letters A–Z.' } },
+      { payload: { content_type: 'definition', source_id: 'e-2', text: 'English — Class 1 (ICSE) — Chapter 1: The Alphabet and Phonics\nAlphabet: The 26 letters.' } },
+    ], next_page_offset: null });
+    const result = await resolveTopicContent('ICSE', 'Grade 1', 'English', 'The Alphabet and Phonics');
+    expect(result).toMatchObject({ intro: 'Capital and small letters A–Z.', body: ['Alphabet: The 26 letters.'] });
+  });
+
+  test('ICSE: a subject with no book is looked up under its own name', async () => {
+    mockScroll.mockResolvedValueOnce({ points: [], next_page_offset: null }).mockResolvedValueOnce({ points: [], next_page_offset: null });
+    await resolveTopicContent('ICSE', 'Grade 9', 'Cookery', 'Food Groups');
+    expect(mockScroll.mock.calls[1][1].filter.must[2]).toEqual({ key: 'subject', match: { any: ['Cookery'] } });
   });
 
   test('no matching points -> null', async () => {

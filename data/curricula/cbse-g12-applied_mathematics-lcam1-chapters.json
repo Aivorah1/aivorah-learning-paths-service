@@ -1,0 +1,61 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 12",
+ "subject": "Applied Mathematics",
+ "code": "lcam1",
+ "book": "Applied Mathematics (CBSE support material)",
+ "imageSubject": "Applied Mathematics",
+ "publisher": "CBSE",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "lcam101.pdf",
+   "title": "Numbers, Quantification and Numerical Applications"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "lcam102.pdf",
+   "title": "Algebra"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "lcam103.pdf",
+   "title": "Differentiation and its Applications"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "lcam104.pdf",
+   "title": "Integration and its Applications"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "lcam105.pdf",
+   "title": "Differential Equations and Modeling"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "lcam106.pdf",
+   "title": "Probability Distributions"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "lcam107.pdf",
+   "title": "Inferential Statistics"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "lcam108.pdf",
+   "title": "Index Numbers and Time Based Data"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "lcam109.pdf",
+   "title": "Financial Mathematics"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "lcam110.pdf",
+   "title": "Linear Programming Problem"
+  }
+ ]
+}

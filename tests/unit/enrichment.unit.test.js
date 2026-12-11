@@ -91,6 +91,26 @@ describe('getOrGenerateEnrichment', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
+  test('ICSE topic with no linked material: taught from the model\'s own knowledge and saved', async () => {
+    mockResolveTopicWithContext.mockResolvedValueOnce(null);
+    groqReturns(VALID_PAYLOAD);
+
+    const result = await getOrGenerateEnrichment({ curriculum: 'ICSE', grade: 'Grade 9', subject: 'English', topic: 'The Night Mail – W.H. Auden' });
+
+    expect(result).toMatchObject({ blocks: VALID_PAYLOAD.blocks, cached: false });
+    const prompt = JSON.parse(global.fetch.mock.calls[0][1].body).messages.map((m) => m.content).join('\n');
+    expect(prompt).toMatch(/from your own general knowledge/);
+    expect(prompt).toMatch(/ICSE Grade 9 English/);
+    expect(prompt).toMatch(/NEVER mention any textbook/);
+    expect(mockChain.upsert).toHaveBeenCalledWith(expect.objectContaining({ curriculum: 'ICSE', topic: 'The Night Mail – W.H. Auden', source_reference: 'model knowledge' }), expect.anything());
+  });
+
+  test('CBSE topic with no Qdrant content still returns null (no ungrounded lesson)', async () => {
+    mockResolveTopicWithContext.mockResolvedValueOnce(null);
+    expect(await getOrGenerateEnrichment({ curriculum: 'CBSE', grade: 'Grade 9', subject: 'English', topic: 'Nothing Here' })).toBeNull();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   test('2. generated JSON is schema-validated — a malformed worked_example never reaches persistence', async () => {
     mockResolveTopicWithContext.mockResolvedValueOnce(RETRIEVAL_RESULT);
     groqReturns({ whatYoullLearn: ['x'], blocks: [{ type: 'worked_example', problem: 'x' /* no steps, no finalAnswer */ }] });

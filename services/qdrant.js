@@ -52,11 +52,12 @@ function normaliseCurriculumForQdrant(curriculum) {
   return /^ib.?pyp$/i.test(String(curriculum || '').trim()) ? 'IB_PYP' : curriculum;
 }
 
-async function scrollAll(collection, filter) {
+// `payload`: the payload fields to return (all of them when omitted).
+async function scrollAll(collection, filter, payload) {
   const points = [];
   let offset;
   do {
-    const res = await client.scroll(collection, { limit: 250, offset, with_payload: true, with_vector: false, filter });
+    const res = await client.scroll(collection, { limit: 250, offset, with_payload: payload || true, with_vector: false, filter });
     points.push(...res.points);
     offset = res.next_page_offset;
   } while (offset);
@@ -308,8 +309,64 @@ async function topicsByPdfFile(curriculum, grade, subject) {
  * Returns null if nothing matches (caller treats that as "not found", same
  * as an unresolved topicId — never fabricates content).
  */
+// ── ICSE lesson material ─────────────────────────────────────────────────
+// ICSE has no textbook here, so its study material (ai_mentor_content,
+// curriculum "ICSE", grade "Grade N") is linked to the official CISCE topics
+// the Learning Path lists: each chunk's `lesson_keys` holds the
+// "<Subject>|<Topic>" pairs it teaches (tagged at load time by embedding
+// similarity, icse-class6-datasets/curriculum). A topic with no tagged
+// chunk is taught from the model's own knowledge (enrichment.js).
+const { isLessonBoard } = require('./curriculumName');
+const lessonKey = (subject, topic) => `${String(subject).trim()}|${String(topic).trim()}`;
+const lessonFilter = (grade, extra) => ({
+  must: [{ key: 'curriculum', match: { value: 'ICSE' } }, { key: 'grade', match: { value: normaliseGrade(grade) } }, ...extra],
+});
+const chunkTextOf = (payload) => (typeof payload.text === 'string' && payload.text.trim())
+  || (typeof payload.content === 'string' && payload.content.trim()) || '';
+// Every ICSE study-material chunk starts with a retrieval label ("English — Class 1 (ICSE) —
+// Chapter 1: The Alphabet and Phonics"); a student reading the lesson should not see it on each paragraph.
+const CHUNK_LABEL = /^[^\n]{1,80} — Class \d{1,2} \((?:ICSE|ISC)\) — Chapter \d{1,2}: [^\n]*\n/;
+const lessonTextOf = (payload) => chunkTextOf(payload).replace(CHUNK_LABEL, '').trim();
+
+// One ICSE book chapter's material, in reading order, for the "View in Book" page:
+// [{ topic, type, text }] with the retrieval label already removed.
+async function boardChapterMaterial(grade, materialSubjects, topics) {
+  if (!materialSubjects?.length || !topics?.length) return [];
+  const points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [
+    { key: 'subject', match: { any: materialSubjects } }, { key: 'topic', match: { any: topics } },
+  ]), ['topic', 'content_type', 'text', 'content', 'source_id']);
+  return points
+    .filter((p) => p.payload.content_type !== 'image' && chunkTextOf(p.payload))
+    .sort((a, b) => String(a.payload.source_id || '').localeCompare(String(b.payload.source_id || ''), undefined, { numeric: true }))
+    .map((p) => ({ topic: p.payload.topic, type: p.payload.content_type || 'explanation', text: lessonTextOf(p.payload) }));
+}
+
+// The chunks tagged for one topic, in reading order.
+async function boardLessonPoints(grade, subject, topic) {
+  let points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [{ key: 'lesson_keys', match: { value: lessonKey(subject, topic) } }]));
+  // A book topic (data/icse-books.json) is its material's own topic, stored under the material's
+  // subject name ("EVS" for the app's "Environmental Studies").
+  if (!points.length) {
+    const { icseBook } = require('./icseBooks');
+    const material = icseBook(grade, subject)?.material || [String(subject).trim()];
+    points = await scrollAll(IB_COLLECTION, lessonFilter(grade, [
+      { key: 'subject', match: { any: material } }, { key: 'topic', match: { value: String(topic).trim() } },
+    ]));
+  }
+  const teach = points.filter((p) => p.payload.content_type !== 'image' && chunkTextOf(p.payload));
+  // Exercises are practice, not the lesson — unless they are all the topic has.
+  const lesson = teach.some((p) => p.payload.content_type !== 'exercise') ? teach.filter((p) => p.payload.content_type !== 'exercise') : teach;
+  return lesson.sort((a, b) => String(a.payload.source_id || '').localeCompare(String(b.payload.source_id || ''), undefined, { numeric: true }));
+}
+
 async function resolveTopicContent(curriculum, grade, subject, topic) {
   if (!curriculum || !grade || !subject || !topic) return null;
+  if (isLessonBoard(curriculum)) {
+    const points = await boardLessonPoints(grade, subject, topic);
+    if (!points.length) return null;
+    const texts = points.map((p) => lessonTextOf(p.payload));
+    return { intro: texts[0], body: texts.slice(1), sourceReference: `${curriculum} study material`, pdfFile: null, images: [], mapped: true };
+  }
   const qCurriculum = toQdrantCurriculum(curriculum);
   const qGrade = Number(String(grade).match(/(\d+)/)?.[1]) || grade;
   const points = await scrollAll(NCERT_COLLECTION, {
@@ -376,6 +433,18 @@ async function resolveTopicContent(curriculum, grade, subject, topic) {
  */
 async function resolveTopicWithContext(curriculum, grade, subject, topic, { contextWindow = 2 } = {}) {
   if (!curriculum || !grade || !subject || !topic) return null;
+  if (isLessonBoard(curriculum)) {
+    const points = await boardLessonPoints(grade, subject, topic);
+    if (!points.length) return null;
+    return {
+      primary: points.map((p) => ({ id: p.id, text: lessonTextOf(p.payload), chunkIndex: p.payload.chunk_index })),
+      context: [],
+      sourceReference: `${curriculum} study material`,
+      pdfFile: null,
+      images: [],
+      neutralSource: true,
+    };
+  }
   const qCurriculum = toQdrantCurriculum(curriculum);
   const qGrade = Number(String(grade).match(/(\d+)/)?.[1]) || grade;
 
@@ -521,4 +590,4 @@ async function saveSchoolQuiz(quizId, vector, payload) {
     wait: true,
   });
 }
-module.exports = { saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };
+module.exports = { client, saveSchoolQuiz, scrollAll, listSubjects, listSyllabus, byTopicCode, resolveTopicContent, resolveTopicWithContext, boardChapterMaterial, topicsByPdfFile, topicCount, toQdrantCurriculum, findTopicImages, IB_COLLECTION, NCERT_COLLECTION };

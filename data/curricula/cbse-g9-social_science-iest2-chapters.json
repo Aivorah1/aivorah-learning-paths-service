@@ -1,0 +1,46 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 9",
+ "subject": "Social Science",
+ "code": "iest2",
+ "book": "Understanding Society: India and Beyond, Part 2",
+ "imageSubject": "Social Science",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "iest201.pdf",
+   "title": "Oceans and Life",
+   "bookPath": "grade9/social_science/iest201.pdf"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "iest202.pdf",
+   "title": "Life on Earth",
+   "bookPath": "grade9/social_science/iest202.pdf"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "iest203.pdf",
+   "title": "Resistance and Resilience (1000–1700 CE)",
+   "bookPath": "grade9/social_science/iest203.pdf"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "iest204.pdf",
+   "title": "Governance and Public Policy",
+   "bookPath": "grade9/social_science/iest204.pdf"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "iest205.pdf",
+   "title": "Managing Your Personal Finances",
+   "bookPath": "grade9/social_science/iest205.pdf"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "iest206.pdf",
+   "title": "From Ideas to Startups",
+   "bookPath": "grade9/social_science/iest206.pdf"
+  }
+ ]
+}

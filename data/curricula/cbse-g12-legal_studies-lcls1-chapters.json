@@ -1,0 +1,81 @@
+{
+ "curriculum": "CBSE",
+ "grade": "Grade 12",
+ "subject": "Legal Studies",
+ "code": "lcls1",
+ "book": "Legal Studies (CBSE, 2023)",
+ "imageSubject": "Legal Studies",
+ "publisher": "CBSE",
+ "chapters": [
+  {
+   "chapter": 1,
+   "pdfFile": "lcls101.pdf",
+   "title": "Judiciary"
+  },
+  {
+   "chapter": 2,
+   "pdfFile": "lcls102.pdf",
+   "title": "Alternative Dispute Resolution in India"
+  },
+  {
+   "chapter": 3,
+   "pdfFile": "lcls103.pdf",
+   "title": "Law of Contract"
+  },
+  {
+   "chapter": 4,
+   "pdfFile": "lcls104.pdf",
+   "title": "Law of Torts"
+  },
+  {
+   "chapter": 5,
+   "pdfFile": "lcls105.pdf",
+   "title": "Law of Property"
+  },
+  {
+   "chapter": 6,
+   "pdfFile": "lcls106.pdf",
+   "title": "Intellectual Property Law"
+  },
+  {
+   "chapter": 7,
+   "pdfFile": "lcls107.pdf",
+   "title": "Law and Sustainable Development"
+  },
+  {
+   "chapter": 8,
+   "pdfFile": "lcls108.pdf",
+   "title": "Forms of Legal Entities"
+  },
+  {
+   "chapter": 9,
+   "pdfFile": "lcls109.pdf",
+   "title": "Criminal Laws in India"
+  },
+  {
+   "chapter": 10,
+   "pdfFile": "lcls110.pdf",
+   "title": "Human Rights in India"
+  },
+  {
+   "chapter": 11,
+   "pdfFile": "lcls111.pdf",
+   "title": "Human Rights Violations - Complaint Mechanism"
+  },
+  {
+   "chapter": 12,
+   "pdfFile": "lcls112.pdf",
+   "title": "International Law"
+  },
+  {
+   "chapter": 13,
+   "pdfFile": "lcls113.pdf",
+   "title": "Legal Profession in India"
+  },
+  {
+   "chapter": 14,
+   "pdfFile": "lcls114.pdf",
+   "title": "Legal Services"
+  }
+ ]
+}
