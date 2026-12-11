@@ -1,0 +1,56 @@
+name: Add textbook pictures to lessons
+
+# Manual only. Adds every picture from the NCERT book to each built section's Learn lesson
+# (scripts/add-section-pictures.cjs). preview = nothing uploaded or saved, prints what each section would get;
+# write = uploads to Cloudinary and saves. A re-run only adds pictures a section does not have yet.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'preview = nothing saved; write = upload and save'
+        type: choice
+        options: [preview, write]
+        default: preview
+      grades:
+        description: 'Grades (comma list)'
+        default: '1,2,3,4,5,6,7,8,9,10,11,12'
+      tables:
+        description: 'unit = all subjects except Maths; math = Maths'
+        default: 'unit,math'
+
+concurrency:
+  group: book-pictures
+  cancel-in-progress: false
+
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      SUPABASE_URL: ${{ secrets.CONTENT_SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.CONTENT_SUPABASE_SERVICE_KEY }}
+      CLOUDINARY_CLOUD_NAME: ${{ inputs.mode == 'write' && secrets.CLOUDINARY_CLOUD_NAME || '' }}
+      CLOUDINARY_API_KEY: ${{ inputs.mode == 'write' && secrets.CLOUDINARY_API_KEY || '' }}
+      CLOUDINARY_API_SECRET: ${{ inputs.mode == 'write' && secrets.CLOUDINARY_API_SECRET || '' }}
+      NCERT_CHAPTER_CACHE: ${{ github.workspace }}/.ncert-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - run: mkdir -p "$NCERT_CHAPTER_CACHE" out
+      - name: Add pictures
+        run: |
+          node scripts/add-section-pictures.cjs --grades "${{ inputs.grades }}" --tables "${{ inputs.tables }}" \
+            ${{ inputs.mode == 'write' && '--write' || '' }} | tee out/book-pictures.log
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: book-pictures-${{ inputs.mode }}
+          path: out/book-pictures.log
+          if-no-files-found: ignore
+          retention-days: 14

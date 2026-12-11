@@ -1,4 +1,5 @@
 const supabase = require('../supabase');
+const { placeBookPictures } = require('./bookPictures');
 
 // Real, pre-built book sections (unit_content_sections for most subjects, math_tutor_sections for Maths) used as the
 // topics of a unit, and looked up again by title when a student opens one.
@@ -21,9 +22,10 @@ async function sectionsByPdf(subject, pdfFiles) {
   return out;
 }
 
-// Learn blocks for a Maths section, built from the tutor's own book examples.
+// Learn blocks for a Maths section, built from the tutor's own book examples, with the section's pictures from the
+// book (tutor.bookImages, added by scripts/add-section-pictures.cjs) placed between them.
 function mathsLearnBlocks(t) {
-  return [
+  const blocks = [
     ...(t.intro ? [{ type: 'overview', text: t.intro }] : []),
     ...(t.keyIdea ? [{ type: 'key_points', items: [t.keyIdea] }] : []),
     ...(t.examples || []).map((e) => ({
@@ -32,6 +34,10 @@ function mathsLearnBlocks(t) {
       finalAnswer: e.answer,
     })),
   ];
+  const pictures = (Array.isArray(t.bookImages) ? t.bookImages : [])
+    .filter((p) => p && p.url)
+    .map((p) => ({ type: 'image', url: p.url, caption: p.caption || '' }));
+  return placeBookPictures(blocks, pictures);
 }
 
 // The section a student opened by its exact title, with everything the lesson needs; null when it is not a built section.

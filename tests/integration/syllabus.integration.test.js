@@ -965,6 +965,41 @@ describe('topic-by-name enrichment time budget', () => {
     expect(mockGetOrGenerateEnrichment).not.toHaveBeenCalled();
   });
 
+  const bookPic = (id, page) => ({ type: 'image', url: `https://res.cloudinary.com/x/image/upload/v1/aivorah/book-images/${id}.png`, caption: `From the book, page ${page}.` });
+
+  test('a saved topic lesson still shows every picture the book has on the section pages', async () => {
+    mockResolveResourcesByTopicName.mockResolvedValue([{ resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'i', body: [], pdfFile: 'hecu102.pdf' } }]);
+    mockGetCachedEnrichment.mockResolvedValue({ whatYoullLearn: ['mine'], blocks: [{ type: 'overview', text: 'a' }, { type: 'explanation', text: 'b' }], contentType: 'theory' });
+    const pics = [bookPic('hecu102-p3-0', 3), bookPic('hecu102-p4-1', 4), bookPic('hecu102-p5-0', 5)];
+    mockUnitContentForTopic.mockResolvedValue({ section: 'S', pdfPage: 3, lang: 'en', learn: { whatYoullLearn: ['x'], blocks: [{ type: 'overview', text: 'x' }, ...pics] }, listen: [], quiz: [] });
+
+    const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({ curriculum: 'CBSE', grade: 'Grade 8', subject: 'Science', topic: 'What Is a Cell' });
+    const p = res.body.resources[0].payload;
+    expect(p.blocks).toEqual([{ type: 'overview', text: 'a' }, pics[0], { type: 'explanation', text: 'b' }, pics[1], pics[2]]);
+  });
+
+  test('a built Maths section shows the pictures saved on its tutor in Learn', async () => {
+    mockResolveResourcesByTopicName.mockResolvedValue([]);
+    mockGetCachedEnrichment.mockResolvedValue(null);
+    const pic = bookPic('hegp101-p4-0', 4);
+    const tutor = { intro: 'i', keyIdea: 'k', examples: [], bookImages: [{ url: pic.url, caption: pic.caption, page: 4 }] };
+    mockSectionByTitle.mockResolvedValue({ pdfFile: 'hegp101.pdf', pdfPage: 3, section: '1.1 Square Numbers', lang: 'en', learn: { whatYoullLearn: ['k'], blocks: [{ type: 'overview', text: 'i' }, pic] }, listen: [], quiz: [], mathTutor: tutor });
+
+    const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({ curriculum: 'CBSE', grade: 'Grade 8', subject: 'Mathematics', topic: '1.1 Square Numbers' });
+    const p = res.body.resources.find((r) => r.resourceType === 'AI_EXPLANATION').payload;
+    expect(p.blocks).toEqual([{ type: 'overview', text: 'i' }, pic]);
+  });
+
+  test('a Maths topic matched to a section tutor with pictures gets them as the Learn gallery when it has no blocks', async () => {
+    mockResolveResourcesByTopicName.mockResolvedValue([{ resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'i', body: [], pdfFile: 'hegp101.pdf' } }]);
+    mockGetOrGenerateEnrichment.mockResolvedValue(null);
+    const pic = bookPic('hegp101-p4-0', 4);
+    mockMathTutorForTopic.mockResolvedValue({ intro: 'i', examples: [{ problem: 'p', steps: [], answer: '1' }], section: '1.1', pdfPage: 3, bookImages: [{ url: pic.url, caption: pic.caption, page: 4 }] });
+
+    const res = await request(app).get('/teacher/syllabus/topic-by-name/resources').query({ curriculum: 'CBSE', grade: 'Grade 8', subject: 'Mathematics', topic: 'Square Roots' });
+    expect(res.body.resources[0].payload.figures).toEqual([{ url: pic.url, caption: pic.caption }]);
+  });
+
   test('non-Maths topics never look up a section tutor', async () => {
     mockResolveResourcesByTopicName.mockResolvedValue([{ resourceType: 'AI_EXPLANATION', status: 'READY', payload: { intro: 'i', body: [], pdfFile: 'hepr101.pdf' } }]);
     mockGetOrGenerateEnrichment.mockResolvedValue(null);

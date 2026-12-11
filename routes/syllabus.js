@@ -578,6 +578,32 @@ router.get('/topic-by-name/resources', async (req, res) => {
       }
     }
 
+    // CBSE: every picture the textbook has on this section's pages (scripts/add-section-pictures.cjs) is shown in the
+    // lesson, even when a saved AI lesson's blocks were used instead of the section's own Learn blocks. A lesson with no
+    // blocks gets them as `figures`, the Learn tab's picture gallery.
+    if (!board && explanation && explanation.payload) {
+      const { isBookPicture, placeBookPictures } = require('../services/curriculum/bookPictures');
+      const fromSection = [
+        ...((unitContent && unitContent.learn && unitContent.learn.blocks) || []),
+        ...((bookSection && bookSection.learn && bookSection.learn.blocks) || []),
+      ].filter(isBookPicture);
+      const fromTutor = (explanation.payload.mathTutor && Array.isArray(explanation.payload.mathTutor.bookImages)
+        ? explanation.payload.mathTutor.bookImages : [])
+        .filter((pic) => pic && pic.url).map((pic) => ({ type: 'image', url: pic.url, caption: pic.caption || '' }));
+      const pictures = [...fromSection, ...fromTutor];
+      if (pictures.length) {
+        const p = explanation.payload;
+        const blocks = Array.isArray(p.blocks) ? p.blocks : [];
+        if (blocks.length) {
+          explanation.payload = { ...p, blocks: placeBookPictures(blocks, pictures) };
+        } else if (!(Array.isArray(p.figures) && p.figures.length)) {
+          const seen = new Set();
+          const figures = pictures.filter((b) => !seen.has(b.url) && seen.add(b.url)).map((b) => ({ url: b.url, caption: b.caption }));
+          explanation.payload = { ...p, figures };
+        }
+      }
+    }
+
     // ICSE has no official textbook PDF: "View in Book" opens the chapter's study-book page at this topic's section.
     if (board && explanation && explanation.status === 'READY' && explanation.payload) {
       const { topicPlace } = require('../services/icseBooks');
