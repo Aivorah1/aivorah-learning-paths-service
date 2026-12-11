@@ -6,7 +6,7 @@ const path = require('path');
 const gradeNo = (g) => Number(String(g).replace(/\D/g, '')) || 0;
 
 // Every NCERT chapter in data/curricula, one entry per chapter PDF (a PDF listed under two subjects is kept once).
-function chapterList(root, { grades = null, subjects = null, books = null } = {}) {
+function chapterList(root, { grades = null, subjects = null, books = null, pdfs = null } = {}) {
   const cat = JSON.parse(fs.readFileSync(path.join(root, 'data', 'book-catalog.json'), 'utf8'));
   const catalog = cat.books || cat;
   const seen = new Set();
@@ -31,7 +31,8 @@ function chapterList(root, { grades = null, subjects = null, books = null } = {}
   // (e.g. jemh1, the Class 10 Maths book, also listed under Science, stays Mathematics).
   return out.filter((u) => (!grades || grades.includes(u.grade))
     && (!subjects || subjects.includes(String(u.subject).toLowerCase()))
-    && (!books || books.includes(String(u.code).toLowerCase())));
+    && (!books || books.includes(String(u.code).toLowerCase()))
+    && (!pdfs || pdfs.includes(u.pdf) || pdfs.includes(u.pdf.replace(/\.pdf$/, ''))));
 }
 
 const language = (subject) => (/hindi/i.test(subject) ? 'Hindi (Devanagari script)' : /urdu/i.test(subject) ? 'Urdu (Urdu script)'

@@ -15,6 +15,11 @@ describe('chapterList', () => {
     expect(units.map((u) => u.chapterNo)).toEqual([...Array(13)].map((_, i) => i + 1));
   });
 
+  test('picks single chapters by file name, with or without .pdf', () => {
+    const units = chapterList(ROOT, { pdfs: ['jesc108', 'jemh101.pdf'] });
+    expect(units.map((u) => u.pdf).sort()).toEqual(['jemh101.pdf', 'jesc108.pdf']);
+  });
+
   test('covers Grades 1-12 with every chapter PDF once', () => {
     const all = chapterList(ROOT);
     expect(new Set(all.map((u) => u.grade))).toEqual(new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));

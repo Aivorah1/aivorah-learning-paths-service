@@ -5,7 +5,7 @@
 // Output: out/chapter-exercises/<pdf>.json (resumable) and, with --write, the chapter_exercises table.
 //
 // Usage:
-//   node scripts/build-chapter-exercises.cjs [--env-file ../wt-pts-lp/.env] [--grades 10] [--subjects Science] [--books jesc1]
+//   node scripts/build-chapter-exercises.cjs [--env-file ../wt-pts-lp/.env] [--grades 10] [--subjects Science] [--books jesc1] [--pdfs jesc108,gegp101]
 //        [--limit 3] [--write] [--draft] [--redo] [--text]
 //   node scripts/build-chapter-exercises.cjs --set-status published --books jesc1   (after reviewing a draft pilot)
 // --draft saves every chapter as 'draft' (students do not see it). --redo rebuilds chapters already in the table.
@@ -51,6 +51,8 @@ const FILTER = {
   grades: list('--grades', Number),
   subjects: list('--subjects', (s) => s.toLowerCase()),
   books: list('--books', (s) => s.toLowerCase()),
+  // Single chapters by file name (jesc108 or jesc108.pdf), e.g. the ones still without questions.
+  pdfs: list('--pdfs', (s) => s.toLowerCase()),
 };
 const BOOKS_URL = 'https://aivorah-auth-service-g27s.onrender.com/data/ncert_books/';
 const NCERT_URL = 'https://ncert.nic.in/textbook/pdf/';
@@ -215,7 +217,7 @@ async function save(row) {
 
 async function setStatus(status) {
   if (!['draft', 'needs_review', 'published'].includes(status)) throw new Error(`unknown status ${status}`);
-  if (!FILTER.books && !FILTER.grades) throw new Error('--set-status needs --books or --grades');
+  if (!FILTER.books && !FILTER.grades && !FILTER.pdfs) throw new Error('--set-status needs --books, --grades or --pdfs');
   const pdfs = chapterList(ROOT, FILTER).map((u) => u.pdf);
   const { data, error } = await require('../services/supabase').from('chapter_exercises')
     .update({ status, updated_at: new Date().toISOString() }).in('pdf_file', pdfs).gt('question_count', 0).select('pdf_file');
