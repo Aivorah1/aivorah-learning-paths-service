@@ -128,9 +128,11 @@ const textRested = {};
 async function groqText(prompt) {
   if (!process.env.GROQ_API_KEY) throw new Error('no GROQ_API_KEY for --text mode');
   let lastErr = '';
+  // Models that refused this prompt as too large: skipped for this prompt only (other chapters still use them).
+  const tooBig = new Set();
   for (let round = 0; round < 8; round += 1) {
     for (const model of TEXT_MODELS) {
-      if ((textRested[model] || 0) > Date.now()) continue;
+      if (tooBig.has(model) || (textRested[model] || 0) > Date.now()) continue;
       const body = { model, messages: [{ role: 'user', content: prompt }], temperature: 0, response_format: { type: 'json_object' }, max_completion_tokens: 3800 };
       if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
       const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -147,7 +149,10 @@ async function groqText(prompt) {
         if (daily && TEXT_MODELS.every((m) => m === model || (textRested[m] || 0) > Date.now() + 1800e3)) throw new Error(`Groq daily limit reached (${model})`);
         const secs = Number((msg.match(/try again in (?:(\d+)m)?([\d.]+)s/) || []).slice(1).reduce((a, x, i) => a + (Number(x) || 0) * (i === 0 ? 60 : 1), 0)) || 20;
         textRested[model] = Date.now() + (daily ? 3600e3 : (secs + 1) * 1000);
-      } else if (r.status === 413 || r.status === 400) textRested[model] = Date.now() + 3600e3; // prompt too big for this model
+      } else if (r.status === 413 || r.status === 400) {
+        tooBig.add(model);
+        if (tooBig.size === TEXT_MODELS.length) throw new Error(`chapter too large for Groq (${lastErr}); needs PDF mode`);
+      }
       else await sleep(3000);
     }
     const wait = Math.min(...TEXT_MODELS.map((m) => textRested[m] || 0)) - Date.now();
